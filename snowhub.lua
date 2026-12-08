@@ -1,5 +1,5 @@
 --[[
-    SNOW HUB - Mobile Edition (Full Script • Anime Background 602974127 + Touch Safe + Auto Shoot Under Auto Mine + Ghost/Zombie & Selected ESP Animal + FOV Optional Filter + Default Range 65 + Default FOV 40px)
+    SNOW HUB - Mobile Edition (Full Script • Anime Background 103676932045884 + Touch Safe + Auto Shoot Under Auto Mine + Ghost/Zombie & Selected ESP Animal + FOV Optional Filter + Default Range 65 + Default FOV 40px)
 ]]
 
 if not getgenv().ProtectedGui then
@@ -1383,7 +1383,7 @@ MainFrame.Parent = ScreenGui
 addCorner(MainFrame, 12)
 addStroke(MainFrame, Color3.fromRGB(245, 245, 245), 1.8, 0.05)
 
--- พื้นหลังด้านในหน้าต่างเมนู (Asset ID: 602974127)
+-- พื้นหลังด้านในหน้าต่างเมนู (Asset ID: 103676932045884)
 local BgImage = Instance.new("ImageLabel")
 BgImage.Name = "SnowAnimeBg"
 BgImage.Size = UDim2.fromScale(1, 1)
@@ -1393,17 +1393,18 @@ BgImage.BackgroundTransparency = 0
 BgImage.BorderSizePixel = 0
 BgImage.ScaleType = Enum.ScaleType.Crop
 BgImage.ImageTransparency = 0
-BgImage.Image = "rbxassetid://602974127"
+BgImage.Image = "rbxassetid://103676932045884"
 BgImage.ZIndex = 3
 BgImage.Parent = MainFrame
 addCorner(BgImage, 12)
 
+-- ฟิลเตอร์ทับรูป (ปรับ 0.55 ให้เห็นรูปชัดขึ้น เพราะรูปมืดอยู่แล้ว)
 local BgTint = Instance.new("Frame")
 BgTint.Name = "SnowAnimeTint"
 BgTint.Size = UDim2.fromScale(1, 1)
 BgTint.Position = UDim2.fromScale(0, 0)
 BgTint.BackgroundColor3 = Color3.fromRGB(10, 10, 12)
-BgTint.BackgroundTransparency = 0.35
+BgTint.BackgroundTransparency = 0.55
 BgTint.BorderSizePixel = 0
 BgTint.ZIndex = 4
 BgTint.Parent = MainFrame
@@ -1596,7 +1597,7 @@ TopDivider.BackgroundColor3 = Color3.fromRGB(235, 235, 235)
 TopDivider.BackgroundTransparency = 0.3
 TopDivider.BorderSizePixel = 0
 TopDivider.ZIndex = 6
-TopBar.Parent = ContentArea
+TopDivider.Parent = TopBar
 
 local PageTitleLabel = Instance.new("TextLabel")
 PageTitleLabel.Size = UDim2.new(1, -120, 1, 0)
