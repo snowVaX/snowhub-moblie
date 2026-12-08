@@ -1949,6 +1949,73 @@ AvatarImg.Parent = ProfileFrame
 addCorner(AvatarImg, 16)
 addStroke(AvatarImg, Color3.fromRGB(255, 255, 255), 1, 0.2)
 
+-- รูปพื้นหลัง: ID ที่อัปโหลดเป็น Decal ใส่ใน ImageLabel ตรงๆ มักไม่ขึ้น
+-- สคริปต์จะดึง "ID รูปจริง" ออกมาจาก Decal ก่อน แล้วค่อยลอง ID ตรงๆ เป็นตัวสำรอง
+local BackgroundDecalIds = {
+    93412740408295,
+    127233414375769,
+    140211907136680
+}
+
+local function ResolveDecalTexture(assetId)
+    local texture = nil
+    pcall(function()
+        local objects = game:GetObjects("rbxassetid://" .. tostring(assetId))
+        local obj = objects and objects[1]
+        if obj then
+            pcall(function() texture = obj.Texture end)
+            if not texture or texture == "" then
+                pcall(function()
+                    local d = obj:FindFirstChildWhichIsA("Decal", true) or obj:FindFirstChildWhichIsA("Texture", true)
+                    if d then texture = d.Texture end
+                end)
+            end
+            if not texture or texture == "" then
+                pcall(function() texture = obj.Image end)
+            end
+            pcall(function() obj:Destroy() end)
+        end
+    end)
+    if type(texture) == "string" and texture ~= "" then
+        return texture
+    end
+    return nil
+end
+
+local function WaitImageLoaded(imageLabel, timeout)
+    local t0 = tick()
+    while imageLabel and imageLabel.Parent and tick() - t0 < timeout do
+        local ok, loaded = pcall(function() return imageLabel.IsLoaded end)
+        if ok and loaded then
+            return true
+        end
+        task.wait(0.1)
+    end
+    return false
+end
+
+task.spawn(function()
+    local candidates = {}
+    for _, id in ipairs(BackgroundDecalIds) do
+        local tex = ResolveDecalTexture(id)
+        if tex then
+            table.insert(candidates, tex)
+        end
+    end
+    for _, id in ipairs(BackgroundDecalIds) do
+        table.insert(candidates, "rbxassetid://" .. tostring(id))
+    end
+
+    for _, candidate in ipairs(candidates) do
+        if not (BgImage and BgImage.Parent) then return end
+        BgImage.Image = candidate
+        BgImage.Visible = Settings.ShowAnimeBg
+        if WaitImageLoaded(BgImage, 4) then
+            return
+        end
+    end
+end)
+
 if LocalPlayer then
     task.spawn(function()
         pcall(function()
