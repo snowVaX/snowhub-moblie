@@ -1,5 +1,5 @@
 --[[
-    SNOW HUB - Mobile Edition (Touch Safe + Auto Shoot Selected ESP Animal & Ghost in FOV within Range + Default Range 65 + Default FOV 40px + Smooth Chop/Mine + ESP + No Sanity Drain + No Fog + Fullbright)
+    SNOW HUB - Mobile Edition (Touch Safe + Auto Shoot Under Auto Mine + Ghost/Zombie & Selected ESP Animal in FOV within Range + Default Range 65 + Default FOV 40px)
 ]]
 
 if not getgenv().ProtectedGui then
@@ -72,7 +72,8 @@ local AnimalDisplayOrder = {
 local GhostKeywords = {
     "ghost", "spirit", "wraith", "phantom", "specter", "apparition",
     "poltergeist", "banshee", "revenant", "nightspirit", "nightghost",
-    "วิญญาณ", "วิญญาน", "ผี", "พราย"
+    "zombie", "zombies", "undead", "walker", "infected", "ghoul",
+    "วิญญาณ", "วิญญาน", "ผี", "พราย", "ซอมบี้", "ซอมบี"
 }
 
 local TreasureKeywords = {
@@ -127,7 +128,8 @@ local Settings = {
     AutoMineRock = false,
     GatherRange = 18,
     AutoShoot = false,
-    AutoShootAnimal = false,
+    AutoShootGhostZombie = true,
+    AutoShootAnimal = true,
     ShootRange = 65,
     ShowFOV = false,
     FOVRadius = 40,
@@ -865,7 +867,7 @@ local function IndexSingleObject(obj)
         if IsValidGhostOnlyModel(obj) then
             TrackedGhostsOnly[obj] = true
             if Settings.ESP_Ghost then
-                CreateESP(obj, "Ghost", "Ghost", "👻 วิญญาณ", GhostColor, GhostColor)
+                CreateESP(obj, "Ghost", "Ghost", "👻 วิญญาณ/ซอมบี้", GhostColor, GhostColor)
             end
         end
     end
@@ -885,7 +887,7 @@ end
 
 local function ScanWorld()
     local anyAnimal = HasAnyAnimalSelected()
-    local needGhosts = Settings.ESP_Ghost or Settings.AutoShoot
+    local needGhosts = Settings.ESP_Ghost or (Settings.AutoShoot and Settings.AutoShootGhostZombie)
     local needSelectedAnimals = anyAnimal and (Settings.AutoShootAnimal or true)
     if not needSelectedAnimals and not Settings.ESP_SpawnHouse and not needGhosts and not Settings.ESP_Treasure then return end
 
@@ -897,7 +899,7 @@ local function ScanWorld()
 end
 
 -- ==========================================
--- 5. MOBILE AUTO SHOOT (SELECTED ESP ANIMALS & GHOSTS IN FOV WITHIN RANGE)
+-- 5. MOBILE AUTO SHOOT (GHOST/ZOMBIE & SELECTED ESP ANIMALS IN FOV WITHIN RANGE)
 -- ==========================================
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "SnowHubWhiteBorderGui"
@@ -1148,7 +1150,12 @@ local function IsPointInsideFOVAndRange(targetModel, cam, originPos, screenCente
     return aimPart, pixelDist
 end
 
-local function FindGhostInsideFOVAndRange()
+local function FindGhostOrZombieInsideFOVAndRange()
+    if not Settings.AutoShootGhostZombie then
+        LockedGhostModel = nil
+        return nil, nil
+    end
+
     local cam = Workspace.CurrentCamera
     if not cam then return nil, nil end
 
@@ -1198,7 +1205,7 @@ local function FindGhostInsideFOVAndRange()
 end
 
 local function FindSelectedESPAnimalInsideFOVAndRange()
-    if not HasAnyAnimalSelected() then
+    if not Settings.AutoShootAnimal or not HasAnyAnimalSelected() then
         LockedAnimalModel = nil
         return nil, nil
     end
@@ -1307,27 +1314,25 @@ RunService.RenderStepped:Connect(function()
     if Settings.NoSanityDrain then ApplyNoSanityDrain() end
     if Settings.AutoChopTree or Settings.AutoMineRock then RunAutoGather() end
 
-    if Settings.AutoShoot or Settings.AutoShootAnimal then
-        if GetEquippedGun() ~= nil then
-            local targetAimPart = nil
+    if Settings.AutoShoot and GetEquippedGun() ~= nil then
+        local targetAimPart = nil
 
-            if Settings.AutoShootAnimal then
-                local _, animalPart = FindSelectedESPAnimalInsideFOVAndRange()
-                if animalPart then
-                    targetAimPart = animalPart
-                end
+        if Settings.AutoShootGhostZombie then
+            local _, ghostPart = FindGhostOrZombieInsideFOVAndRange()
+            if ghostPart then
+                targetAimPart = ghostPart
             end
+        end
 
-            if not targetAimPart and Settings.AutoShoot then
-                local _, ghostPart = FindGhostInsideFOVAndRange()
-                if ghostPart then
-                    targetAimPart = ghostPart
-                end
+        if not targetAimPart and Settings.AutoShootAnimal then
+            local _, animalPart = FindSelectedESPAnimalInsideFOVAndRange()
+            if animalPart then
+                targetAimPart = animalPart
             end
+        end
 
-            if targetAimPart then
-                FireAtLockedTargetInFOV(targetAimPart)
-            end
+        if targetAimPart then
+            FireAtLockedTargetInFOV(targetAimPart)
         end
     end
 end)
@@ -1335,7 +1340,7 @@ end)
 task.spawn(function()
     while task.wait(1.5) do
         KeepMobileTouchControlsHealthy()
-        if HasAnyAnimalSelected() or Settings.ESP_SpawnHouse or Settings.ESP_Ghost or Settings.ESP_Treasure or Settings.AutoShoot or Settings.AutoShootAnimal then
+        if HasAnyAnimalSelected() or Settings.ESP_SpawnHouse or Settings.ESP_Ghost or Settings.ESP_Treasure or Settings.AutoShoot then
             ScanWorld()
         end
     end
@@ -1630,7 +1635,6 @@ CloseBtn.MouseButton1Click:Connect(function()
     Settings.ESP_Treasure = false
     Settings.ESP_SpawnHouse = false
     Settings.AutoShoot = false
-    Settings.AutoShootAnimal = false
     Settings.ShowFOV = false
     RestoreFog()
     RestoreFullbright()
@@ -2022,6 +2026,151 @@ local function createSlider(parent, title, minVal, maxVal, defaultVal, suffix, o
     return row
 end
 
+local function createAutoShootSubMenu(parent, order)
+    local container = Instance.new("Frame")
+    container.Size = UDim2.new(1, 0, 0, 0)
+    container.AutomaticSize = Enum.AutomaticSize.Y
+    container.LayoutOrder = order
+    container.BackgroundTransparency = 1
+    container.ZIndex = 6
+    container.Parent = parent
+
+    local layout = Instance.new("UIListLayout")
+    layout.Padding = UDim.new(0, 6)
+    layout.SortOrder = Enum.SortOrder.LayoutOrder
+    layout.Parent = container
+
+    local mainRow = Instance.new("Frame")
+    mainRow.Size = UDim2.new(1, 0, 0, 44)
+    mainRow.LayoutOrder = 1
+    mainRow.BackgroundColor3 = Color3.fromRGB(23, 23, 26)
+    mainRow.BackgroundTransparency = 0.08
+    mainRow.ZIndex = 6
+    mainRow.Parent = container
+    addCorner(mainRow, 7)
+    addStroke(mainRow, Color3.fromRGB(230, 230, 235), 1.1, 0.35)
+
+    local tLabel = Instance.new("TextLabel")
+    tLabel.Size = UDim2.new(1, -110, 0, 18)
+    tLabel.Position = UDim2.new(0, 10, 0, 4)
+    tLabel.BackgroundTransparency = 1
+    tLabel.Text = "ยิงออโต้ (Auto Shoot)"
+    tLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+    tLabel.TextXAlignment = Enum.TextXAlignment.Left
+    tLabel.Font = Enum.Font.GothamSemibold
+    tLabel.TextSize = 12
+    tLabel.ZIndex = 7
+    tLabel.Parent = mainRow
+
+    local dLabel = Instance.new("TextLabel")
+    dLabel.Size = UDim2.new(1, -110, 0, 16)
+    dLabel.Position = UDim2.new(0, 10, 0, 23)
+    dLabel.BackgroundTransparency = 1
+    dLabel.Text = "ยิงวิญญาณ/ซอมบี้ หรือสัตว์ที่เปิด ESP ในระยะและวง FOV"
+    dLabel.TextColor3 = Color3.fromRGB(175, 175, 180)
+    dLabel.TextXAlignment = Enum.TextXAlignment.Left
+    dLabel.Font = Enum.Font.Gotham
+    dLabel.TextSize = 10
+    dLabel.TextTruncate = Enum.TextTruncate.AtEnd
+    dLabel.ZIndex = 7
+    dLabel.Parent = mainRow
+
+    local subBtn = Instance.new("TextButton")
+    subBtn.Size = UDim2.fromOffset(26, 22)
+    subBtn.Position = UDim2.new(1, -86, 0.5, -11)
+    subBtn.BackgroundColor3 = Color3.fromRGB(32, 32, 36)
+    subBtn.Text = "▾"
+    subBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    subBtn.Font = Enum.Font.GothamBold
+    subBtn.TextSize = 12
+    subBtn.AutoButtonColor = false
+    subBtn.ZIndex = 7
+    subBtn.Parent = mainRow
+    addCorner(subBtn, 6)
+    addStroke(subBtn, Color3.fromRGB(220, 220, 225), 0.9, 0.45)
+
+    local state = Settings.AutoShoot
+    local pill = Instance.new("TextButton")
+    pill.Size = UDim2.fromOffset(44, 22)
+    pill.Position = UDim2.new(1, -54, 0.5, -11)
+    pill.BackgroundColor3 = state and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(45, 45, 50)
+    pill.Text = ""
+    pill.AutoButtonColor = false
+    pill.ZIndex = 7
+    pill.Parent = mainRow
+    addCorner(pill, 11)
+    addStroke(pill, Color3.fromRGB(240, 240, 240), 1, 0.25)
+
+    local knob = Instance.new("Frame")
+    knob.Size = UDim2.fromOffset(16, 16)
+    knob.Position = state and UDim2.new(1, -19, 0.5, -8) or UDim2.new(0, 3, 0.5, -8)
+    knob.BackgroundColor3 = state and Color3.fromRGB(15, 15, 17) or Color3.fromRGB(235, 235, 235)
+    knob.BorderSizePixel = 0
+    knob.ZIndex = 8
+    knob.Parent = pill
+    addCorner(knob, 8)
+
+    local subPanel = Instance.new("Frame")
+    subPanel.Size = UDim2.new(1, 0, 0, 0)
+    subPanel.AutomaticSize = Enum.AutomaticSize.Y
+    subPanel.LayoutOrder = 2
+    subPanel.BackgroundColor3 = Color3.fromRGB(14, 14, 16)
+    subPanel.BackgroundTransparency = 0.08
+    subPanel.Visible = false
+    subPanel.ZIndex = 6
+    subPanel.Parent = container
+    addCorner(subPanel, 7)
+    addStroke(subPanel, Color3.fromRGB(235, 235, 235), 1.1, 0.3)
+
+    local subPad = Instance.new("UIPadding")
+    subPad.PaddingTop = UDim.new(0, 6)
+    subPad.PaddingBottom = UDim.new(0, 6)
+    subPad.PaddingLeft = UDim.new(0, 6)
+    subPad.PaddingRight = UDim.new(0, 6)
+    subPad.Parent = subPanel
+
+    local subList = Instance.new("UIListLayout")
+    subList.Padding = UDim.new(0, 5)
+    subList.SortOrder = Enum.SortOrder.LayoutOrder
+    subList.Parent = subPanel
+
+    createToggle(subPanel, "ยิงวิญญาณ / ซอมบี้", "จับเฉพาะวิญญาณและซอมบี้ในวง FOV และระยะที่ตั้งไว้", Settings.AutoShootGhostZombie, 1, function(val)
+        Settings.AutoShootGhostZombie = val
+        LockedGhostModel = nil
+        LockedGhostUntil = 0
+        if val then ScanWorld() end
+    end)
+
+    createToggle(subPanel, "ยิงสัตว์ที่เปิด ESP ไว้", "จับเฉพาะชนิดสัตว์ที่ติ๊กเปิด ESP ในวง FOV และระยะที่ตั้งไว้", Settings.AutoShootAnimal, 2, function(val)
+        Settings.AutoShootAnimal = val
+        LockedAnimalModel = nil
+        LockedAnimalUntil = 0
+        if val then ScanWorld() end
+    end)
+
+    local function setMainState(newVal)
+        state = newVal
+        Settings.AutoShoot = state
+        LockedGhostModel = nil
+        LockedGhostUntil = 0
+        LockedAnimalModel = nil
+        LockedAnimalUntil = 0
+        pill.BackgroundColor3 = state and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(45, 45, 50)
+        knob.Position = state and UDim2.new(1, -19, 0.5, -8) or UDim2.new(0, 3, 0.5, -8)
+        knob.BackgroundColor3 = state and Color3.fromRGB(15, 15, 17) or Color3.fromRGB(235, 235, 235)
+        if state then ScanWorld() end
+    end
+
+    pill.MouseButton1Click:Connect(function() setMainState(not state) end)
+
+    local expanded = false
+    subBtn.MouseButton1Click:Connect(function()
+        expanded = not expanded
+        subPanel.Visible = expanded
+        subBtn.Text = expanded and "▴" or "▾"
+    end)
+end
+
 local function createAnimalSubMenu(parent, order)
     local container = Instance.new("Frame")
     container.Size = UDim2.new(1, 0, 0, 0)
@@ -2204,7 +2353,7 @@ local GeneralPage = createTab("ทั่วไป", "⚙", 1)
 local ESPPage = createTab("ESP", "👁", 2)
 local PlayerPage = createTab("ผู้เล่น", "🧑", 3)
 
-local CombatCard = createCard(GeneralPage, "ตัดไม้ ขุดหิน และระยะยิง", 1)
+local CombatCard = createCard(GeneralPage, "ตัดไม้ ขุดหิน และยิงออโต้", 1)
 
 createToggle(CombatCard, "ตัดไม้ออโต้ (Auto Chop Tree)", "ถือมีดพร้าแล้วอยู่ใกล้ต้นไม้ ระบบจะตัดให้ออโต้แบบลื่นๆ", false, 1, function(state)
     Settings.AutoChopTree = state
@@ -2218,7 +2367,9 @@ createToggle(CombatCard, "ขุดหินออโต้ (Auto Mine Rock)", "
     if state then EnsureGatherCache() end
 end)
 
-createSlider(CombatCard, "ระยะยิง (Shoot Range)", 10, 300, Settings.ShootRange, " m", 3, function(val)
+createAutoShootSubMenu(CombatCard, 3)
+
+createSlider(CombatCard, "ระยะยิง (Shoot Range)", 10, 300, Settings.ShootRange, " m", 4, function(val)
     Settings.ShootRange = val
 end)
 
@@ -2243,7 +2394,7 @@ createToggle(LocationCard, "ESP สมบัติ (Treasure)", "มองเห
     if state then ScanWorld() else ClearBucketESP("Treasure") end
 end)
 
-createToggle(LocationCard, "ESP วิญญาณ (Ghost)", "จับตัววิญญาณจริง กรอบสีแดง (ไม่จับจุดแดงตามพุ่ม)", false, 2, function(state)
+createToggle(LocationCard, "ESP วิญญาณ (Ghost)", "จับตัววิญญาณ/ซอมบี้จริง กรอบสีแดง (ไม่จับจุดแดงตามพุ่ม)", false, 2, function(state)
     Settings.ESP_Ghost = state
     if state then ScanWorld() else ClearBucketESP("Ghost") end
 end)
