@@ -1,5 +1,5 @@
 --[[
-    SNOW HUB - Mobile Edition (Fixed UI Boot + Anime Background 93412740408295 + Touch Safe + Full Auto Cook Flow [Press E -> Select Meat & Confirm -> Side 1 "ปรุงสุกแล้ว" Flip / Side 2 "ปรุงสุกแล้ว" Take] Above ESP + Auto Shoot Under Auto Mine + Ghost/Zombie Collapsible Priority [Closest / Lowest HP] + FOV Optional Filter + Wall/Obstacle Line-of-Sight Check + Default Range 65 + Default FOV 40px)
+    SNOW HUB - Mobile Edition (Circle Reopen Button + Collapsible Language Switcher [TH/EN, Default TH] + No Auto Cook + Fixed BrandBadge)
 ]]
 
 local Workspace = game:GetService("Workspace")
@@ -8,7 +8,6 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Lighting = game:GetService("Lighting")
 local GuiService = game:GetService("GuiService")
-local VirtualInputManager = pcall(function() return game:GetService("VirtualInputManager") end) and game:GetService("VirtualInputManager") or nil
 local ReplicatedStorage = pcall(function() return game:GetService("ReplicatedStorage") end) and game:GetService("ReplicatedStorage") or nil
 local LocalPlayer = Players.LocalPlayer
 
@@ -40,48 +39,208 @@ if not getgenv().ProtectedGui then
     getgenv().ProtectedGui = ResolveGuiParent()
 end
 
+local CurrentLang = "TH"
+
+local LangData = {
+    TH = {
+        SearchPlaceholder = "🔍  ค้นหา",
+        ProfileSub = "SNOW HUB • มือถือ",
+        TabGeneral = "ทั่วไป",
+        TabESP = "ESP",
+        TabPlayer = "ผู้เล่น",
+        TabSettings = "ตั้งค่า",
+
+        CombatCard = "ตัดไม้ ขุดหิน และยิงออโต้",
+        ChopTitle = "ตัดไม้ออโต้ (Auto Chop Tree)",
+        ChopDesc = "ถือมีดพร้าแล้วอยู่ใกล้ต้นไม้ ระบบจะตัดให้ออโต้แบบลื่นๆ",
+        MineTitle = "ขุดหินออโต้ (Auto Mine Rock)",
+        MineDesc = "ถือที่ขุดแล้วอยู่ใกล้หิน ระบบจะขุดให้ออโต้แบบลื่นๆ",
+        ShootTitle = "ยิงออโต้ (Auto Shoot)",
+        ShootDesc = "ล็อกและยิงเมื่อไม่มีสิ่งกีดขวางบัง (เปิด FOV จะยิงเฉพาะในวง)",
+        GhostShootTitle = "ยิงวิญญาณ / ซอมบี้",
+        ModePrefix = "โหมด: ",
+        ClosestLabel = "ยิงตัวใกล้สุด",
+        ClosestDesc = "ล็อกวิญญาณ/ซอมบี้ที่อยู่ใกล้ตัวที่สุด",
+        LowestHPLabel = "ยิงตัวเลือดน้อยสุด",
+        LowestHPDesc = "ล็อกวิญญาณ/ซอมบี้ที่มีพลังชีวิตน้อยที่สุด",
+        ShootAnimalTitle = "ยิงสัตว์ที่เปิด ESP ไว้",
+        ShootAnimalDesc = "ล็อกและยิงเฉพาะสัตว์ที่เปิด ESP อยู่และไม่ถูกบัง",
+        ShootRangeTitle = "ระยะยิง (Shoot Range)",
+
+        FOVCard = "ตั้งค่าวง FOV (FOV Settings)",
+        ShowFOVTitle = "แสดงวง FOV (Show FOV)",
+        ShowFOVDesc = "เปิดเพื่อยิงเฉพาะในวง FOV / ปิดเพื่อยิงตามระยะที่ตั้งไว้",
+        FOVRadiusTitle = "ความกว้างวง FOV (FOV Radius)",
+
+        AnimalCard = "สัตว์ในแมพ (Animal ESP)",
+        AnimalMenuTitle = "เลือกสัตว์ที่ต้องการเปิด ESP (8 ชนิด)",
+        AnimalNone = "ไม่ได้เลือกสัตว์ (กดเพื่อเปิดเมนูย่อย)",
+        AnimalActivePrefix = "กำลังเปิด: ",
+
+        LocationCard = "สมบัติ จุดเกิดและตัวช่วยแสดงผล",
+        TreasureTitle = "ESP สมบัติ (Treasure)",
+        TreasureDesc = "มองเห็นสมบัติ หีบ และของมีค่าในแมพ กรอบสีทอง",
+        GhostESPTitle = "ESP วิญญาณ / ซอมบี้",
+        GhostESPDesc = "จับตัววิญญาณและซอมบี้จริง กรอบสีแดง (ไม่จับจุดแดงตามพุ่ม)",
+        SpawnTitle = "ESP บ้านจุดเกิด (Spawn House)",
+        SpawnDesc = "เปิด/ปิดการมองเห็นบ้านจุดเกิด / เซฟโซน",
+        DistTitle = "แสดงระยะทาง (Show Distance)",
+        DistDesc = "แสดงระยะห่างเป็นเมตรใต้ชื่อเป้าหมาย",
+
+        VisualCard = "สถานะผู้เล่นและการมองเห็น (Player & Visuals)",
+        SanityTitle = "สติไม่ลด (No Sanity Drain)",
+        SanityDesc = "ล็อกค่า SANITY ไม่ให้ลดลงระหว่างเล่น",
+        NoFogTitle = "หมอก (No Fog)",
+        NoFogDesc = "เปิดเพื่อปิดหมอกและเอฟเฟกต์ฟุ้งในฉาก / ปิดเพื่อคืนค่าเดิม",
+        FullbrightTitle = "Fullbright (กลางคืนสว่าง)",
+        FullbrightDesc = "เพิ่มความสว่างให้ชัดเหมือนตอนเช้า คมชัดและไม่กระพริบ",
+
+        LangCard = "ตั้งค่าภาษา (Language)",
+        LangMenuTitle = "เปลี่ยนภาษา (Change Language)",
+        LangSubPrefix = "ภาษาปัจจุบัน: ",
+        THOptionTitle = "ไทย (Thai)",
+        THOptionDesc = "แสดงเมนูและข้อความทั้งหมดเป็นภาษาไทย",
+        ENOptionTitle = "อังกฤษ (English)",
+        ENOptionDesc = "Switch menu and interface text to English"
+    },
+    EN = {
+        SearchPlaceholder = "🔍  Search",
+        ProfileSub = "SNOW HUB • MOBILE",
+        TabGeneral = "General",
+        TabESP = "ESP",
+        TabPlayer = "Player",
+        TabSettings = "Settings",
+
+        CombatCard = "Auto Chop, Mine & Auto Shoot",
+        ChopTitle = "Auto Chop Tree",
+        ChopDesc = "Hold a machete near trees to chop automatically",
+        MineTitle = "Auto Mine Rock",
+        MineDesc = "Hold a pickaxe near rocks to mine automatically",
+        ShootTitle = "Auto Shoot",
+        ShootDesc = "Locks and fires when line of sight is clear (FOV filters inside circle)",
+        GhostShootTitle = "Auto Shoot Ghost / Zombie",
+        ModePrefix = "Mode: ",
+        ClosestLabel = "Closest Target",
+        ClosestDesc = "Prioritize the nearest ghost or zombie",
+        LowestHPLabel = "Lowest HP Target",
+        LowestHPDesc = "Prioritize the ghost or zombie with the lowest health",
+        ShootAnimalTitle = "Shoot ESP Animals",
+        ShootAnimalDesc = "Locks and shoots only animals with ESP enabled & unobstructed",
+        ShootRangeTitle = "Shoot Range",
+
+        FOVCard = "FOV Settings",
+        ShowFOVTitle = "Show FOV",
+        ShowFOVDesc = "ON: shoot inside FOV circle / OFF: shoot within range",
+        FOVRadiusTitle = "FOV Radius",
+
+        AnimalCard = "Animal ESP",
+        AnimalMenuTitle = "Select Animals for ESP (8 Types)",
+        AnimalNone = "None selected (Tap to expand)",
+        AnimalActivePrefix = "Active: ",
+
+        LocationCard = "Treasure, Spawn & Display",
+        TreasureTitle = "Treasure ESP",
+        TreasureDesc = "Highlight chests, loot, and valuables in gold",
+        GhostESPTitle = "Ghost / Zombie ESP",
+        GhostESPDesc = "Highlight real ghosts and zombies in red",
+        SpawnTitle = "Spawn House ESP",
+        SpawnDesc = "Toggle visibility of spawn / safe house",
+        DistTitle = "Show Distance",
+        DistDesc = "Show distance in meters below target tags",
+
+        VisualCard = "Player & Visuals",
+        SanityTitle = "No Sanity Drain",
+        SanityDesc = "Keep SANITY locked while playing",
+        NoFogTitle = "No Fog",
+        NoFogDesc = "Remove fog and haze / restore original lighting",
+        FullbrightTitle = "Fullbright",
+        FullbrightDesc = "Brighten dark areas cleanly without flickering",
+
+        LangCard = "Language",
+        LangMenuTitle = "Change Language",
+        LangSubPrefix = "Current: ",
+        THOptionTitle = "ไทย (Thai)",
+        THOptionDesc = "Display menus and labels in Thai",
+        ENOptionTitle = "อังกฤษ (English)",
+        ENOptionDesc = "Display menus and labels in English"
+    }
+}
+
+local function L(key)
+    local dict = LangData[CurrentLang] or LangData.TH
+    return dict[key] or LangData.TH[key] or key
+end
+
+local UILocalizers = {}
+local function RegisterLocalizer(fn)
+    table.insert(UILocalizers, fn)
+    pcall(fn)
+end
+
+local function ApplyLanguage(langCode)
+    if langCode ~= "TH" and langCode ~= "EN" then return end
+    CurrentLang = langCode
+    for _, fn in ipairs(UILocalizers) do
+        pcall(fn)
+    end
+end
+
 local AnimalRegistry = {
     ["หมูป่า"] = {
         Keywords = {"boar", "pig", "wildboar", "หมูป่า"},
         Color = Color3.fromRGB(255, 120, 80),
-        Tag = "🐗 หมูป่า"
+        TagTH = "🐗 หมูป่า",
+        TagEN = "🐗 Boar"
     },
     ["กวาง"] = {
         Keywords = {"deer", "stag", "doe", "fawn", "กวาง"},
         Color = Color3.fromRGB(120, 220, 120),
-        Tag = "🦌 กวาง"
+        TagTH = "🦌 กวาง",
+        TagEN = "🦌 Deer"
     },
     ["กระต่าย"] = {
         Keywords = {"rabbit", "bunny", "hare", "กระต่าย"},
         Color = Color3.fromRGB(245, 225, 180),
-        Tag = "🐇 กระต่าย"
+        TagTH = "🐇 กระต่าย",
+        TagEN = "🐇 Rabbit"
     },
     ["นกฮูก"] = {
         Keywords = {"owl", "นกฮูก"},
         Color = Color3.fromRGB(190, 155, 110),
-        Tag = "🦉 นกฮูก"
+        TagTH = "🦉 นกฮูก",
+        TagEN = "🦉 Owl"
     },
     ["นกยูง"] = {
         Keywords = {"peacock", "peafowl", "นกยูง"},
         Color = Color3.fromRGB(60, 195, 225),
-        Tag = "🦚 นกยูง"
+        TagTH = "🦚 นกยูง",
+        TagEN = "🦚 Peacock"
     },
     ["นกอินทรี"] = {
         Keywords = {"eagle", "hawk", "falcon", "นกอินทรี"},
         Color = Color3.fromRGB(165, 105, 65),
-        Tag = "🦅 นกอินทรี"
+        TagTH = "🦅 นกอินทรี",
+        TagEN = "🦅 Eagle"
     },
     ["เสือ"] = {
         Keywords = {"tiger", "leopard", "jaguar", "panther", "เสือ"},
         Color = Color3.fromRGB(255, 155, 45),
-        Tag = "🐅 เสือ"
+        TagTH = "🐅 เสือ",
+        TagEN = "🐅 Tiger"
     },
     ["ไก่ตัวผู้"] = {
         Keywords = {"rooster", "cock", "ไก่ตัวผู้", "ไก่แจ้"},
         Color = Color3.fromRGB(255, 85, 85),
-        Tag = "🐓 ไก่ตัวผู้"
+        TagTH = "🐓 ไก่ตัวผู้",
+        TagEN = "🐓 Rooster"
     }
 }
+
+local function GetAnimalTag(animalKey)
+    local info = AnimalRegistry[animalKey]
+    if not info then return animalKey end
+    return (CurrentLang == "EN" and info.TagEN) or info.TagTH
+end
 
 local AnimalDisplayOrder = {
     "หมูป่า",
@@ -159,7 +318,6 @@ local Settings = {
     ShootRange = 65,
     ShowFOV = false,
     FOVRadius = 40,
-    AutoCook = false,
     ESP_SpawnHouse = false,
     ESP_Ghost = false,
     ESP_Treasure = false,
@@ -224,495 +382,6 @@ if TouchGuiPlayerGui then
             task.delay(0.15, KeepMobileTouchControlsHealthy)
         end
     end)
-end
-
--- ==========================================
--- AUTO COOK FULL FLOW
--- ==========================================
-local CookStatusText = "สถานะ: ปิดอยู่"
-local LastPressETick = 0
-local LastSelectMeatTick = 0
-local LastConfirmMeatTick = 0
-local LastFlipTick = 0
-local LastTakeTick = 0
-local HasFlippedSide1 = false
-
-local function IsGreenColor(color)
-    if typeof(color) ~= "Color3" then return false end
-    return color.G > color.R + 0.08 and color.G > color.B + 0.05 and color.G > 0.16
-end
-
-local function IsCookDoneText(rawStr)
-    local l = tostring(rawStr or ""):lower()
-    return l:find("ปรุงสุกแล้ว", 1, true) ~= nil
-        or l:find("ปรุงสุก", 1, true) ~= nil
-        or l:find("ด้านนี้สุกแล้ว", 1, true) ~= nil
-        or l:find("กลับด้านเร็ว", 1, true) ~= nil
-        or l:find("กำลังจะสุกแล้ว", 1, true) ~= nil
-        or l:find("สุกทั้งคู่แล้ว", 1, true) ~= nil
-        or l:find("สุกแล้ว", 1, true) ~= nil
-        or l:find("พร้อมหยิบ", 1, true) ~= nil
-        or l:find("cooked", 1, true) ~= nil
-end
-
-local function IsInGreenZone(barObj)
-    if not barObj or not barObj:IsA("GuiObject") then return false end
-
-    if IsGreenColor(barObj.BackgroundColor3) and barObj.BackgroundTransparency < 0.9 then
-        return true
-    end
-
-    for _, desc in ipairs(barObj:GetDescendants()) do
-        if desc:IsA("GuiObject") and IsGreenColor(desc.BackgroundColor3) and desc.BackgroundTransparency < 0.9 then
-            return true
-        elseif desc:IsA("ImageLabel") and IsGreenColor(desc.ImageColor3) and desc.ImageTransparency < 0.9 then
-            return true
-        end
-    end
-
-    local parent = barObj.Parent
-    if parent then
-        for _, sib in ipairs(parent:GetChildren()) do
-            if sib ~= barObj and sib:IsA("GuiObject") then
-                if IsGreenColor(sib.BackgroundColor3) and sib.BackgroundTransparency < 0.9 then
-                    local barMinX = barObj.AbsolutePosition.X
-                    local barMaxX = barObj.AbsolutePosition.X + barObj.AbsoluteSize.X
-                    local sibMinX = sib.AbsolutePosition.X
-                    local sibMaxX = sib.AbsolutePosition.X + sib.AbsoluteSize.X
-                    if barMaxX >= sibMinX and barMinX <= sibMaxX then
-                        return true
-                    end
-                end
-            end
-        end
-    end
-
-    return false
-end
-
-local function GetBarFillRatio(barObj)
-    if not barObj or not barObj:IsA("GuiObject") then return 0 end
-
-    local ratio = 0
-    if barObj.Size.X.Scale > 0 then
-        ratio = math.clamp(barObj.Size.X.Scale, 0, 1)
-    elseif barObj.Parent and barObj.Parent:IsA("GuiObject") and barObj.Parent.AbsoluteSize.X > 0 then
-        ratio = math.clamp(barObj.AbsoluteSize.X / barObj.Parent.AbsoluteSize.X, 0, 1)
-    end
-
-    for _, desc in ipairs(barObj:GetDescendants()) do
-        if desc:IsA("GuiObject") and desc.Visible then
-            local childRatio = 0
-            if desc.Size.X.Scale > 0 then
-                childRatio = math.clamp(desc.Size.X.Scale, 0, 1)
-            elseif barObj.AbsoluteSize.X > 0 and desc.AbsoluteSize.X > 0 then
-                childRatio = math.clamp(desc.AbsoluteSize.X / barObj.AbsoluteSize.X, 0, 1)
-            end
-            if childRatio > ratio then
-                ratio = childRatio
-            end
-        end
-    end
-
-    return ratio
-end
-
-local function ResolveClickableButton(textObj)
-    if not textObj or not textObj.Parent then return nil end
-    if textObj:IsA("GuiButton") then return textObj end
-
-    local curr = textObj.Parent
-    while curr and not curr:IsA("ScreenGui") do
-        if curr:IsA("GuiButton") then
-            return curr
-        end
-        if curr:IsA("GuiObject") and curr.Active and curr.AbsoluteSize.X >= 36 and curr.AbsoluteSize.Y >= 20 then
-            return curr
-        end
-        curr = curr.Parent
-    end
-
-    if textObj:IsA("GuiObject") then
-        return textObj
-    end
-    return nil
-end
-
-local function TriggerGuiButton(btn)
-    if not btn or not btn.Parent then return false end
-
-    local fired = false
-    pcall(function()
-        if firesignal and btn:IsA("GuiButton") then
-            for _, sig in ipairs({btn.Activated, btn.MouseButton1Click, btn.MouseButton1Down, btn.MouseButton1Up}) do
-                local ok = pcall(function() firesignal(sig) end)
-                if ok then fired = true end
-            end
-        end
-    end)
-
-    if VirtualInputManager and btn:IsA("GuiObject") then
-        pcall(function()
-            local absPos = btn.AbsolutePosition
-            local absSize = btn.AbsoluteSize
-            local insetY = 0
-            pcall(function() insetY = GuiService:GetGuiInset().Y end)
-            local cx = absPos.X + absSize.X * 0.5
-            local cy = absPos.Y + absSize.Y * 0.5 + insetY
-            VirtualInputManager:SendMouseButtonEvent(cx, cy, 0, true, game, 1)
-            task.delay(0.03, function()
-                pcall(function()
-                    VirtualInputManager:SendMouseButtonEvent(cx, cy, 0, false, game, 1)
-                end)
-            end)
-            fired = true
-        end)
-    end
-
-    return fired
-end
-
-local function HasZeroQuantity(textStr)
-    local qty = tostring(textStr or ""):match("[xX%*]%s*(%d+)")
-    if qty and tonumber(qty) and tonumber(qty) <= 0 then
-        return true
-    end
-    return false
-end
-
-local function ScanCookingUI()
-    local playerGui = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
-    if not playerGui then return nil end
-
-    local side1Label = nil
-    local side2Label = nil
-    local flipBtn = nil
-    local takeBtn = nil
-    local confirmBtn = nil
-    local meatCandidates = {}
-    local isMinigame = false
-    local isMeatMenu = false
-    local allLabels = {}
-    local allBars = {}
-
-    for _, gui in ipairs(playerGui:GetChildren()) do
-        if gui:IsA("ScreenGui") and gui.Enabled and not IsCustomHubGui(gui) then
-            for _, desc in ipairs(gui:GetDescendants()) do
-                if desc:IsA("GuiObject") and desc.Visible then
-                    if desc:IsA("TextLabel") or desc:IsA("TextButton") then
-                        local rawTxt = tostring(desc.Text or "")
-                        local txt = rawTxt:gsub("^%s+", ""):gsub("%s+$", "")
-                        local lower = txt:lower()
-
-                        table.insert(allLabels, {
-                            Obj = desc,
-                            Text = txt,
-                            Lower = lower,
-                            X = desc.AbsolutePosition.X,
-                            Y = desc.AbsolutePosition.Y
-                        })
-
-                        if lower:find("การย่าง", 1, true)
-                            or lower:find("กำลังย่าง", 1, true)
-                            or lower:find("รอด้านนี้สุก", 1, true)
-                            or lower:find("สุกทั้งคู่แล้ว", 1, true)
-                            or IsCookDoneText(lower) then
-                            isMinigame = true
-                        end
-
-                        local cleanSide = lower:gsub("^[%•%-%*%s]+", "")
-                        if cleanSide == "ด้าน 1" or cleanSide == "ด้านที่ 1" or cleanSide:find("ด้าน 1", 1, true) or cleanSide:find("ด้านที่ 1", 1, true) then
-                            side1Label = desc
-                            isMinigame = true
-                        elseif cleanSide:find("ด้านที่ 2", 1, true) or cleanSide:find("ด้าน 2", 1, true) then
-                            side2Label = desc
-                            isMinigame = true
-                        end
-
-                        local noSpace = txt:gsub("%s+", "")
-                        if noSpace:find("กลับด้าน", 1, true) or lower:find("flip", 1, true) then
-                            flipBtn = ResolveClickableButton(desc)
-                            isMinigame = true
-                        elseif noSpace == "หยิบ" or noSpace:find("หยิบ", 1, true) or lower:find("take", 1, true) or lower:find("collect", 1, true) then
-                            takeBtn = ResolveClickableButton(desc)
-                            isMinigame = true
-                        end
-
-                        if lower:find("ระดับเนื้อย่าง", 1, true)
-                            or lower:find("เลือกเนื้อ", 1, true)
-                            or noSpace == "ยืนยัน"
-                            or lower:find("confirm", 1, true)
-                            or lower:find("cook", 1, true) then
-                            isMeatMenu = true
-                        end
-
-                        if noSpace == "ยืนยัน" or noSpace:find("ยืนยัน", 1, true) or lower == "confirm" or lower == "start" then
-                            local btn = ResolveClickableButton(desc)
-                            if btn then
-                                confirmBtn = btn
-                                isMeatMenu = true
-                            end
-                        end
-
-                        local isMeatWord = lower:find("กวาง", 1, true)
-                            or lower:find("หมูป่า", 1, true)
-                            or lower:find("เนื้อ", 1, true)
-                            or lower:find("ไก่", 1, true)
-                            or lower:find("กระต่าย", 1, true)
-                            or lower:find("meat", 1, true)
-                            or lower:find("venison", 1, true)
-                            or lower:find("pork", 1, true)
-
-                        if isMeatWord and not lower:find("ระดับเนื้อย่าง", 1, true) and not lower:find("เลือกเนื้อ", 1, true) then
-                            local clickable = ResolveClickableButton(desc)
-                            if clickable and not HasZeroQuantity(txt) then
-                                table.insert(meatCandidates, {
-                                    Button = clickable,
-                                    Text = txt,
-                                    Y = desc.AbsolutePosition.Y
-                                })
-                                isMeatMenu = true
-                            end
-                        end
-                    elseif desc.AbsoluteSize.X > 18 and desc.AbsoluteSize.Y >= 4 and desc.AbsoluteSize.Y <= 46 then
-                        table.insert(allBars, {
-                            Obj = desc,
-                            Ratio = GetBarFillRatio(desc),
-                            Green = IsInGreenZone(desc),
-                            X = desc.AbsolutePosition.X,
-                            Y = desc.AbsolutePosition.Y
-                        })
-                    end
-                end
-            end
-        end
-    end
-
-    if not isMinigame and not isMeatMenu then
-        return nil
-    end
-
-    local filteredMeats = {}
-    for _, item in ipairs(meatCandidates) do
-        local zeroQty = HasZeroQuantity(item.Text)
-        for _, lbl in ipairs(allLabels) do
-            if math.abs(lbl.Y - item.Y) <= 18 and HasZeroQuantity(lbl.Text) then
-                zeroQty = true
-                break
-            end
-        end
-        if not zeroQty then
-            table.insert(filteredMeats, item)
-        end
-    end
-
-    local function extractRowData(lbl)
-        if not lbl or not lbl.Parent then
-            return { Found = false, Ratio = 0, Green = false, DoneText = false }
-        end
-
-        local lblY = lbl.AbsolutePosition.Y
-        local ratio = 0
-        local green = false
-        local doneText = IsCookDoneText(lbl.Text)
-
-        for _, info in ipairs(allLabels) do
-            if math.abs(info.Y - lblY) <= 26 then
-                if IsCookDoneText(info.Lower) then
-                    doneText = true
-                end
-            end
-        end
-
-        for _, barInfo in ipairs(allBars) do
-            if math.abs(barInfo.Y - lblY) <= 26 then
-                if barInfo.Ratio > ratio then
-                    ratio = barInfo.Ratio
-                end
-                if barInfo.Green then
-                    green = true
-                end
-            end
-        end
-
-        if ratio >= 0.95 then
-            green = true
-        end
-
-        return { Found = true, Ratio = ratio, Green = green, DoneText = doneText }
-    end
-
-    return {
-        Mode = isMinigame and "Minigame" or "MeatMenu",
-        Side1 = extractRowData(side1Label),
-        Side2 = extractRowData(side2Label),
-        FlipBtn = flipBtn,
-        TakeBtn = takeBtn,
-        MeatCandidates = filteredMeats,
-        ConfirmBtn = confirmBtn
-    }
-end
-
-local function TryInteractNearFire()
-    local char = LocalPlayer and LocalPlayer.Character
-    local root = char and char:FindFirstChild("HumanoidRootPart")
-    if not root then return false end
-
-    local now = tick()
-    if now - LastPressETick < 0.75 then return false end
-    LastPressETick = now
-
-    local nearestPrompt = nil
-    local nearestDist = 16
-
-    pcall(function()
-        for _, desc in ipairs(Workspace:GetDescendants()) do
-            if desc:IsA("ProximityPrompt") and desc.Enabled then
-                local parent = desc.Parent
-                local part = nil
-                if parent and parent:IsA("BasePart") then
-                    part = parent
-                elseif parent and parent:IsA("Model") then
-                    part = parent.PrimaryPart or parent:FindFirstChildWhichIsA("BasePart", true)
-                elseif parent and parent.Parent then
-                    part = parent.Parent:IsA("BasePart") and parent.Parent or parent.Parent:FindFirstChildWhichIsA("BasePart", true)
-                end
-
-                if part then
-                    local dist = (root.Position - part.Position).Magnitude
-                    if dist <= nearestDist then
-                        local chainName = ""
-                        local curr = desc.Parent
-                        for _ = 1, 4 do
-                            if curr and curr ~= Workspace then
-                                chainName = chainName .. " " .. curr.Name:lower()
-                                curr = curr.Parent
-                            end
-                        end
-                        if chainName:find("cook", 1, true)
-                            or chainName:find("grill", 1, true)
-                            or chainName:find("fire", 1, true)
-                            or chainName:find("camp", 1, true)
-                            or chainName:find("ย่าง", 1, true)
-                            or chainName:find("เตา", 1, true)
-                            or tostring(desc.ActionText or ""):lower():find("ย่าง", 1, true)
-                            or tostring(desc.ActionText or ""):lower():find("cook", 1, true)
-                            or tostring(desc.ObjectText or ""):lower():find("ย่าง", 1, true) then
-                            nearestDist = dist
-                            nearestPrompt = desc
-                        end
-                    end
-                end
-            end
-        end
-    end)
-
-    if nearestPrompt then
-        pcall(function()
-            if fireproximityprompt then
-                fireproximityprompt(nearestPrompt)
-            else
-                nearestPrompt:InputHoldBegin()
-                task.delay(0.08, function()
-                    pcall(function() nearestPrompt:InputHoldEnd() end)
-                end)
-            end
-        end)
-        return true
-    end
-
-    if VirtualInputManager then
-        pcall(function()
-            VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.E, false, game)
-            task.delay(0.06, function()
-                pcall(function()
-                    VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.E, false, game)
-                end)
-            end)
-        end)
-        return true
-    end
-
-    return false
-end
-
-local function RunAutoCookFlow()
-    if not Settings.AutoCook then
-        CookStatusText = "สถานะ: ปิดอยู่"
-        return
-    end
-
-    local uiData = ScanCookingUI()
-    local now = tick()
-
-    if not uiData then
-        HasFlippedSide1 = false
-        CookStatusText = "สถานะ: กด E หน้าเตาไฟเพื่อเปิดเมนูเลือกเนื้อ"
-        TryInteractNearFire()
-        return
-    end
-
-    if uiData.Mode == "MeatMenu" then
-        HasFlippedSide1 = false
-        local pickedMeat = uiData.MeatCandidates and uiData.MeatCandidates[1] or nil
-        if pickedMeat and pickedMeat.Button and pickedMeat.Button.Visible then
-            CookStatusText = "สถานะ: เลือกเนื้อ (" .. tostring(pickedMeat.Text) .. ") แล้วกดยืนยัน"
-            if now - LastSelectMeatTick >= 0.35 then
-                LastSelectMeatTick = now
-                TriggerGuiButton(pickedMeat.Button)
-            end
-            task.delay(0.18, function()
-                if Settings.AutoCook and uiData.ConfirmBtn and uiData.ConfirmBtn.Visible and (tick() - LastConfirmMeatTick >= 0.35) then
-                    LastConfirmMeatTick = tick()
-                    TriggerGuiButton(uiData.ConfirmBtn)
-                end
-            end)
-        elseif uiData.ConfirmBtn and uiData.ConfirmBtn.Visible then
-            CookStatusText = "สถานะ: กดยืนยันเริ่มย่าง"
-            if now - LastConfirmMeatTick >= 0.35 then
-                LastConfirmMeatTick = now
-                TriggerGuiButton(uiData.ConfirmBtn)
-            end
-        else
-            CookStatusText = "สถานะ: เปิดเมนูเลือกเนื้อแล้ว • รอปุ่มยืนยัน"
-        end
-        return
-    end
-
-    local side1Ready = uiData.Side1.Found and (uiData.Side1.Green or uiData.Side1.DoneText)
-    local side2Ready = uiData.Side2.Found and (uiData.Side2.Green or uiData.Side2.DoneText)
-
-    if HasFlippedSide1 and uiData.Side2.Found and uiData.Side2.Ratio > 0.05 and not side2Ready and not side1Ready then
-        HasFlippedSide1 = false
-    end
-
-    if side2Ready and uiData.TakeBtn and uiData.TakeBtn.Visible then
-        CookStatusText = string.format("สถานะ: หลอด 2 ปรุงสุกแล้ว (%d%%) -> กดหยิบ", math.floor(uiData.Side2.Ratio * 100 + 0.5))
-        if now - LastTakeTick >= 0.25 then
-            LastTakeTick = now
-            HasFlippedSide1 = false
-            TriggerGuiButton(uiData.TakeBtn)
-        end
-        return
-    end
-
-    if side1Ready and not HasFlippedSide1 and uiData.FlipBtn and uiData.FlipBtn.Visible then
-        CookStatusText = string.format("สถานะ: หลอด 1 ปรุงสุกแล้ว (%d%%) -> กดกลับด้าน", math.floor(uiData.Side1.Ratio * 100 + 0.5))
-        if now - LastFlipTick >= 0.30 then
-            LastFlipTick = now
-            HasFlippedSide1 = true
-            TriggerGuiButton(uiData.FlipBtn)
-        end
-        return
-    end
-
-    if uiData.Side1.Found and not side1Ready then
-        CookStatusText = string.format("สถานะ: มินิเกม • รอหลอด 1 ถึงจุดเขียว (%d%%)", math.floor(uiData.Side1.Ratio * 100 + 0.5))
-    elseif uiData.Side2.Found and not side2Ready then
-        CookStatusText = string.format("สถานะ: มินิเกม • รอหลอด 2 ถึงจุดเขียว (%d%%)", math.floor(uiData.Side2.Ratio * 100 + 0.5))
-    else
-        CookStatusText = "สถานะ: มินิเกม • รอจังหวะปรุงสุกแล้ว"
-    end
 end
 
 -- ==========================================
@@ -1417,26 +1086,26 @@ local function IndexSingleObject(obj)
             if obj:FindFirstChildWhichIsA("BasePart", true) then
                 TrackedAnimalsByKey[matchedKey] = TrackedAnimalsByKey[matchedKey] or {}
                 TrackedAnimalsByKey[matchedKey][obj] = true
-                CreateESP(obj, "Animals", matchedKey, info.Tag, info.Color)
+                CreateESP(obj, "Animals", matchedKey, GetAnimalTag(matchedKey), info.Color)
             end
         end
 
         if IsValidGhostOnlyModel(obj) then
             TrackedGhostsOnly[obj] = true
             if Settings.ESP_Ghost then
-                CreateESP(obj, "Ghost", "Ghost", "👻 วิญญาณ/ซอมบี้", GhostColor, GhostColor)
+                CreateESP(obj, "Ghost", "Ghost", CurrentLang == "EN" and "👻 Ghost/Zombie" or "👻 วิญญาณ/ซอมบี้", GhostColor, GhostColor)
             end
         end
     end
 
     if Settings.ESP_Treasure and IsValidTreasureObject(obj) then
-        CreateESP(obj, "Treasure", "Treasure", "💎 สมบัติ", TreasureColor, Color3.fromRGB(255, 245, 180))
+        CreateESP(obj, "Treasure", "Treasure", CurrentLang == "EN" and "💎 Treasure" or "💎 สมบัติ", TreasureColor, Color3.fromRGB(255, 245, 180))
     end
 
     if Settings.ESP_SpawnHouse and (obj:IsA("Model") or obj:IsA("SpawnLocation")) and not obj:FindFirstChildOfClass("Humanoid") then
         if objName:find("spawn") or objName:find("safehouse") or objName:find("cabin") or objName:find("house") or objName:find("จุดเกิด") or obj:IsA("SpawnLocation") then
             if obj:IsA("SpawnLocation") or objName:find("spawn") or objName:find("safe") then
-                CreateESP(obj, "SpawnHouse", "SpawnHouse", "🏠 บ้านจุดเกิด (Spawn)", Color3.fromRGB(100, 200, 255))
+                CreateESP(obj, "SpawnHouse", "SpawnHouse", CurrentLang == "EN" and "🏠 Spawn House" or "🏠 บ้านจุดเกิด (Spawn)", Color3.fromRGB(100, 200, 255))
             end
         end
     end
@@ -1918,8 +1587,6 @@ local function FireAtTarget(targetModel, aimPart)
     end)
 end
 
-local CookStatusLabelRef = nil
-
 RunService.RenderStepped:Connect(function()
     local char = LocalPlayer and LocalPlayer.Character
     local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -1954,12 +1621,6 @@ RunService.RenderStepped:Connect(function()
 
     if Settings.NoSanityDrain then ApplyNoSanityDrain() end
     if Settings.AutoChopTree or Settings.AutoMineRock then RunAutoGather() end
-    if Settings.AutoCook then
-        RunAutoCookFlow()
-        if CookStatusLabelRef and CookStatusLabelRef.Parent then
-            CookStatusLabelRef.Text = CookStatusText
-        end
-    end
 
     local equippedGun = GetEquippedGun()
     if Settings.AutoShoot and equippedGun ~= nil then
@@ -2097,7 +1758,7 @@ BrandBadge.Position = UDim2.new(0, 2, 0.5, -16)
 BrandBadge.BackgroundColor3 = Color3.fromRGB(24, 24, 26)
 BrandBadge.BackgroundTransparency = 0.25
 BrandBadge.ZIndex = 6
-BrandFrame.Parent = BrandFrame
+BrandBadge.Parent = BrandFrame
 addCorner(BrandBadge, 8)
 addStroke(BrandBadge, Color3.fromRGB(235, 235, 235), 1.2, 0.15)
 
@@ -2121,7 +1782,6 @@ BrandTitle.TextXAlignment = Enum.TextXAlignment.Left
 BrandTitle.Font = Enum.Font.GothamBold
 BrandTitle.TextSize = 14
 BrandTitle.ZIndex = 7
-BrandIcon.Parent = BrandBadge
 BrandTitle.Parent = BrandFrame
 
 local SearchBoxFrame = Instance.new("Frame")
@@ -2138,7 +1798,7 @@ local SearchInput = Instance.new("TextBox")
 SearchInput.Size = UDim2.new(1, -16, 1, 0)
 SearchInput.Position = UDim2.new(0, 8, 0, 0)
 SearchInput.BackgroundTransparency = 1
-SearchInput.PlaceholderText = "🔍  Search"
+SearchInput.PlaceholderText = L("SearchPlaceholder")
 SearchInput.PlaceholderColor3 = Color3.fromRGB(165, 165, 170)
 SearchInput.Text = ""
 SearchInput.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -2148,6 +1808,10 @@ SearchInput.TextSize = 12
 SearchInput.ClearTextOnFocus = false
 SearchInput.ZIndex = 7
 SearchInput.Parent = SearchBoxFrame
+
+RegisterLocalizer(function()
+    SearchInput.PlaceholderText = L("SearchPlaceholder")
+end)
 
 local NavContainer = Instance.new("ScrollingFrame")
 NavContainer.Size = UDim2.new(1, -16, 1, -152)
@@ -2213,13 +1877,17 @@ local ProfileSub = Instance.new("TextLabel")
 ProfileSub.Size = UDim2.new(1, -48, 0, 16)
 ProfileSub.Position = UDim2.new(0, 46, 0, 24)
 ProfileSub.BackgroundTransparency = 1
-ProfileSub.Text = "SNOW HUB • MOBILE"
+ProfileSub.Text = L("ProfileSub")
 ProfileSub.TextColor3 = Color3.fromRGB(170, 170, 175)
 ProfileSub.TextXAlignment = Enum.TextXAlignment.Left
 ProfileSub.Font = Enum.Font.Gotham
 ProfileSub.TextSize = 10
 ProfileSub.ZIndex = 7
 ProfileSub.Parent = ProfileFrame
+
+RegisterLocalizer(function()
+    ProfileSub.Text = L("ProfileSub")
+end)
 
 local ContentArea = Instance.new("Frame")
 ContentArea.Name = "ContentArea"
@@ -2251,7 +1919,7 @@ local PageTitleLabel = Instance.new("TextLabel")
 PageTitleLabel.Size = UDim2.new(1, -120, 1, 0)
 PageTitleLabel.Position = UDim2.new(0, 18, 0, 0)
 PageTitleLabel.BackgroundTransparency = 1
-PageTitleLabel.Text = "⚙  ทั่วไป"
+PageTitleLabel.Text = "⚙  " .. L("TabGeneral")
 PageTitleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
 PageTitleLabel.TextXAlignment = Enum.TextXAlignment.Left
 PageTitleLabel.Font = Enum.Font.GothamBold
@@ -2287,21 +1955,23 @@ CloseBtn.Parent = TopBar
 addCorner(CloseBtn, 6)
 addStroke(CloseBtn, Color3.fromRGB(220, 220, 220), 1, 0.35)
 
-local DefaultReopenPos = UDim2.new(0, 18, 0.5, -20)
+-- ปุ่มวงกลมพับ/เปิดหน้าต่าง
+local DefaultReopenPos = UDim2.new(0, 18, 0.5, -28)
 local ReopenBtn = Instance.new("TextButton")
 ReopenBtn.Name = "ReopenHubButton"
-ReopenBtn.Size = UDim2.fromOffset(132, 40)
+ReopenBtn.Size = UDim2.fromOffset(56, 56)
 ReopenBtn.Position = DefaultReopenPos
 ReopenBtn.BackgroundColor3 = Color3.fromRGB(15, 15, 17)
-ReopenBtn.Text = "❄  SNOW HUB"
+ReopenBtn.Text = "❄"
 ReopenBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 ReopenBtn.Font = Enum.Font.GothamBold
-ReopenBtn.TextSize = 12
+ReopenBtn.TextSize = 22
+ReopenBtn.AutoButtonColor = false
 ReopenBtn.Visible = false
 ReopenBtn.ZIndex = 999
 ReopenBtn.Parent = ScreenGui
-addCorner(ReopenBtn, 9)
-addStroke(ReopenBtn, Color3.fromRGB(255, 255, 255), 1.6, 0.05)
+addCorner(ReopenBtn, 999)
+addStroke(ReopenBtn, Color3.fromRGB(255, 255, 255), 1.8, 0.05)
 
 MinBtn.MouseButton1Click:Connect(function()
     MainFrame.Visible = false
@@ -2311,7 +1981,6 @@ end)
 CloseBtn.MouseButton1Click:Connect(function()
     Settings.AutoChopTree = false
     Settings.AutoMineRock = false
-    Settings.AutoCook = false
     Settings.NoSanityDrain = false
     Settings.NoFog = false
     Settings.Fullbright = false
@@ -2422,24 +2091,32 @@ end
 -- ==========================================
 local Pages = {}
 local NavButtons = {}
+local ActiveTabName = "General"
 
-local function setActiveTab(name)
-    if not Pages[name] or not NavButtons[name] then return end
-    for tabName, p in pairs(Pages) do
-        local active = (tabName == name)
+local function setActiveTab(tabKey)
+    if not Pages[tabKey] or not NavButtons[tabKey] then return end
+    ActiveTabName = tabKey
+    for k, p in pairs(Pages) do
+        local active = (k == tabKey)
         p.Visible = active
-        NavButtons[tabName].Button.BackgroundTransparency = active and 0.25 or 1
-        NavButtons[tabName].Stroke.Transparency = active and 0.35 or 1
-        NavButtons[tabName].Indicator.BackgroundTransparency = active and 0 or 1
-        NavButtons[tabName].Label.TextColor3 = active and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(185, 185, 190)
-        NavButtons[tabName].Label.Font = active and Enum.Font.GothamBold or Enum.Font.GothamMedium
+        NavButtons[k].Button.BackgroundTransparency = active and 0.25 or 1
+        NavButtons[k].Stroke.Transparency = active and 0.35 or 1
+        NavButtons[k].Indicator.BackgroundTransparency = active and 0 or 1
+        NavButtons[k].Label.TextColor3 = active and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(185, 185, 190)
+        NavButtons[k].Label.Font = active and Enum.Font.GothamBold or Enum.Font.GothamMedium
     end
-    PageTitleLabel.Text = (NavButtons[name].IconText or "") .. "  " .. name
+    PageTitleLabel.Text = (NavButtons[tabKey].IconText or "") .. "  " .. L(NavButtons[tabKey].LangKey)
 end
 
-local function createTab(name, iconText, order)
+RegisterLocalizer(function()
+    if NavButtons[ActiveTabName] then
+        PageTitleLabel.Text = (NavButtons[ActiveTabName].IconText or "") .. "  " .. L(NavButtons[ActiveTabName].LangKey)
+    end
+end)
+
+local function createTab(tabKey, langKey, iconText, order)
     local btn = Instance.new("TextButton")
-    btn.Name = name .. "Nav"
+    btn.Name = tabKey .. "Nav"
     btn.Size = UDim2.new(1, 0, 0, 36)
     btn.LayoutOrder = order
     btn.BackgroundColor3 = Color3.fromRGB(24, 24, 26)
@@ -2466,7 +2143,7 @@ local function createTab(name, iconText, order)
     label.Size = UDim2.new(1, -18, 1, 0)
     label.Position = UDim2.new(0, 16, 0, 0)
     label.BackgroundTransparency = 1
-    label.Text = iconText .. "  " .. name
+    label.Text = iconText .. "  " .. L(langKey)
     label.TextColor3 = Color3.fromRGB(185, 185, 190)
     label.TextXAlignment = Enum.TextXAlignment.Left
     label.Font = Enum.Font.GothamMedium
@@ -2474,8 +2151,12 @@ local function createTab(name, iconText, order)
     label.ZIndex = 8
     label.Parent = btn
 
+    RegisterLocalizer(function()
+        label.Text = iconText .. "  " .. L(langKey)
+    end)
+
     local page = Instance.new("ScrollingFrame")
-    page.Name = name .. "Page"
+    page.Name = tabKey .. "Page"
     page.Size = UDim2.new(1, -28, 1, -60)
     page.Position = UDim2.new(0, 14, 0, 54)
     page.BackgroundTransparency = 1
@@ -2493,23 +2174,24 @@ local function createTab(name, iconText, order)
     pageLayout.Parent = page
 
     btn.MouseButton1Click:Connect(function()
-        setActiveTab(name)
+        setActiveTab(tabKey)
     end)
 
-    Pages[name] = page
-    NavButtons[name] = {
+    Pages[tabKey] = page
+    NavButtons[tabKey] = {
         Button = btn,
         Stroke = btnStroke,
         Indicator = indicator,
         Label = label,
-        IconText = iconText
+        IconText = iconText,
+        LangKey = langKey
     }
     return page
 end
 
-local function createCard(parent, title, order)
+local function createCard(parent, titleKey, order)
     local card = Instance.new("Frame")
-    card.Name = title .. "Card"
+    card.Name = titleKey .. "Card"
     card.Size = UDim2.new(1, 0, 0, 0)
     card.AutomaticSize = Enum.AutomaticSize.Y
     card.LayoutOrder = order
@@ -2536,7 +2218,7 @@ local function createCard(parent, title, order)
     header.Size = UDim2.new(1, 0, 0, 20)
     header.LayoutOrder = 0
     header.BackgroundTransparency = 1
-    header.Text = title
+    header.Text = L(titleKey)
     header.TextColor3 = Color3.fromRGB(255, 255, 255)
     header.TextXAlignment = Enum.TextXAlignment.Left
     header.Font = Enum.Font.GothamBold
@@ -2544,10 +2226,14 @@ local function createCard(parent, title, order)
     header.ZIndex = 8
     header.Parent = card
 
+    RegisterLocalizer(function()
+        header.Text = L(titleKey)
+    end)
+
     return card
 end
 
-local function createToggle(parent, title, desc, defaultValue, order, onToggle)
+local function createToggle(parent, titleKey, descKey, defaultValue, order, onToggle)
     local row = Instance.new("Frame")
     row.Size = UDim2.new(1, 0, 0, 44)
     row.LayoutOrder = order
@@ -2562,7 +2248,7 @@ local function createToggle(parent, title, desc, defaultValue, order, onToggle)
     tLabel.Size = UDim2.new(1, -74, 0, 18)
     tLabel.Position = UDim2.new(0, 10, 0, 4)
     tLabel.BackgroundTransparency = 1
-    tLabel.Text = title
+    tLabel.Text = L(titleKey)
     tLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
     tLabel.TextXAlignment = Enum.TextXAlignment.Left
     tLabel.Font = Enum.Font.GothamSemibold
@@ -2574,13 +2260,18 @@ local function createToggle(parent, title, desc, defaultValue, order, onToggle)
     dLabel.Size = UDim2.new(1, -74, 0, 16)
     dLabel.Position = UDim2.new(0, 10, 0, 23)
     dLabel.BackgroundTransparency = 1
-    dLabel.Text = desc
+    dLabel.Text = L(descKey)
     dLabel.TextColor3 = Color3.fromRGB(175, 175, 180)
     dLabel.TextXAlignment = Enum.TextXAlignment.Left
     dLabel.Font = Enum.Font.Gotham
     dLabel.TextSize = 10
     dLabel.ZIndex = 9
     dLabel.Parent = row
+
+    RegisterLocalizer(function()
+        tLabel.Text = L(titleKey)
+        dLabel.Text = L(descKey)
+    end)
 
     local state = defaultValue or false
 
@@ -2616,7 +2307,7 @@ local function createToggle(parent, title, desc, defaultValue, order, onToggle)
     return row, setState, dLabel
 end
 
-local function createSlider(parent, title, minVal, maxVal, defaultVal, suffix, order, onChange)
+local function createSlider(parent, titleKey, minVal, maxVal, defaultVal, suffix, order, onChange)
     local row = Instance.new("Frame")
     row.Size = UDim2.new(1, 0, 0, 56)
     row.LayoutOrder = order
@@ -2631,13 +2322,17 @@ local function createSlider(parent, title, minVal, maxVal, defaultVal, suffix, o
     tLabel.Size = UDim2.new(1, -80, 0, 18)
     tLabel.Position = UDim2.new(0, 10, 0, 5)
     tLabel.BackgroundTransparency = 1
-    tLabel.Text = title
+    tLabel.Text = L(titleKey)
     tLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
     tLabel.TextXAlignment = Enum.TextXAlignment.Left
     tLabel.Font = Enum.Font.GothamSemibold
     tLabel.TextSize = 12
     tLabel.ZIndex = 9
     tLabel.Parent = row
+
+    RegisterLocalizer(function()
+        tLabel.Text = L(titleKey)
+    end)
 
     local vLabel = Instance.new("TextLabel")
     vLabel.Size = UDim2.new(0, 70, 0, 18)
@@ -2716,62 +2411,6 @@ local function createSlider(parent, title, minVal, maxVal, defaultVal, suffix, o
     return row
 end
 
-local function createActionButton(parent, title, desc, btnText, order, onClick)
-    local row = Instance.new("Frame")
-    row.Size = UDim2.new(1, 0, 0, 44)
-    row.LayoutOrder = order
-    row.BackgroundColor3 = Color3.fromRGB(23, 23, 26)
-    row.BackgroundTransparency = 0.36
-    row.ZIndex = 8
-    row.Parent = parent
-    addCorner(row, 7)
-    addStroke(row, Color3.fromRGB(215, 215, 220), 0.9, 0.55)
-
-    local tLabel = Instance.new("TextLabel")
-    tLabel.Size = UDim2.new(1, -116, 0, 18)
-    tLabel.Position = UDim2.new(0, 10, 0, 4)
-    tLabel.BackgroundTransparency = 1
-    tLabel.Text = title
-    tLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
-    tLabel.TextXAlignment = Enum.TextXAlignment.Left
-    tLabel.Font = Enum.Font.GothamSemibold
-    tLabel.TextSize = 12
-    tLabel.ZIndex = 9
-    tLabel.Parent = row
-
-    local dLabel = Instance.new("TextLabel")
-    dLabel.Size = UDim2.new(1, -116, 0, 16)
-    dLabel.Position = UDim2.new(0, 10, 0, 23)
-    dLabel.BackgroundTransparency = 1
-    dLabel.Text = desc
-    dLabel.TextColor3 = Color3.fromRGB(175, 175, 180)
-    dLabel.TextXAlignment = Enum.TextXAlignment.Left
-    dLabel.Font = Enum.Font.Gotham
-    dLabel.TextSize = 10
-    dLabel.ZIndex = 9
-    dLabel.Parent = row
-
-    local actBtn = Instance.new("TextButton")
-    actBtn.Size = UDim2.fromOffset(96, 26)
-    actBtn.Position = UDim2.new(1, -106, 0.5, -13)
-    actBtn.BackgroundColor3 = Color3.fromRGB(34, 34, 38)
-    actBtn.Text = btnText
-    actBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-    actBtn.Font = Enum.Font.GothamBold
-    actBtn.TextSize = 11
-    actBtn.AutoButtonColor = false
-    actBtn.ZIndex = 9
-    actBtn.Parent = row
-    addCorner(actBtn, 6)
-    addStroke(actBtn, Color3.fromRGB(235, 235, 240), 1, 0.3)
-
-    actBtn.MouseButton1Click:Connect(function()
-        if onClick then onClick(actBtn) end
-    end)
-
-    return row, actBtn
-end
-
 local function createGhostShootCollapsible(parent, order)
     local container = Instance.new("Frame")
     container.Size = UDim2.new(1, 0, 0, 0)
@@ -2800,7 +2439,7 @@ local function createGhostShootCollapsible(parent, order)
     tLabel.Size = UDim2.new(1, -110, 0, 18)
     tLabel.Position = UDim2.new(0, 10, 0, 4)
     tLabel.BackgroundTransparency = 1
-    tLabel.Text = "ยิงวิญญาณ / ซอมบี้"
+    tLabel.Text = L("GhostShootTitle")
     tLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
     tLabel.TextXAlignment = Enum.TextXAlignment.Left
     tLabel.Font = Enum.Font.GothamSemibold
@@ -2812,7 +2451,7 @@ local function createGhostShootCollapsible(parent, order)
     dLabel.Size = UDim2.new(1, -110, 0, 16)
     dLabel.Position = UDim2.new(0, 10, 0, 23)
     dLabel.BackgroundTransparency = 1
-    dLabel.Text = "โหมด: " .. (Settings.GhostShootPriority == "LowestHP" and "ยิงตัวเลือดน้อยสุด" or "ยิงตัวใกล้สุด")
+    dLabel.Text = L("ModePrefix") .. (Settings.GhostShootPriority == "LowestHP" and L("LowestHPLabel") or L("ClosestLabel"))
     dLabel.TextColor3 = Color3.fromRGB(175, 175, 180)
     dLabel.TextXAlignment = Enum.TextXAlignment.Left
     dLabel.Font = Enum.Font.Gotham
@@ -2881,15 +2520,15 @@ local function createGhostShootCollapsible(parent, order)
     subList.Parent = subPanel
 
     local priorityOptions = {
-        { Id = "Closest", Label = "ยิงตัวใกล้สุด", Desc = "ล็อกวิญญาณ/ซอมบี้ที่อยู่ใกล้ตัวที่สุด" },
-        { Id = "LowestHP", Label = "ยิงตัวเลือดน้อยสุด", Desc = "ล็อกวิญญาณ/ซอมบี้ที่มีพลังชีวิตน้อยที่สุด" }
+        { Id = "Closest", LabelKey = "ClosestLabel", DescKey = "ClosestDesc" },
+        { Id = "LowestHP", LabelKey = "LowestHPLabel", DescKey = "LowestHPDesc" }
     }
 
     local optionVisuals = {}
 
     local function refreshPriorityUI()
         local activeId = Settings.GhostShootPriority
-        dLabel.Text = "โหมด: " .. (activeId == "LowestHP" and "ยิงตัวเลือดน้อยสุด" or "ยิงตัวใกล้สุด")
+        dLabel.Text = L("ModePrefix") .. (activeId == "LowestHP" and L("LowestHPLabel") or L("ClosestLabel"))
 
         for id, vis in pairs(optionVisuals) do
             local isSelected = (id == activeId)
@@ -2916,7 +2555,7 @@ local function createGhostShootCollapsible(parent, order)
         nameLbl.Size = UDim2.new(1, -40, 0, 17)
         nameLbl.Position = UDim2.new(0, 10, 0, 3)
         nameLbl.BackgroundTransparency = 1
-        nameLbl.Text = opt.Label
+        nameLbl.Text = L(opt.LabelKey)
         nameLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
         nameLbl.TextXAlignment = Enum.TextXAlignment.Left
         nameLbl.Font = Enum.Font.GothamSemibold
@@ -2928,13 +2567,18 @@ local function createGhostShootCollapsible(parent, order)
         descLbl.Size = UDim2.new(1, -40, 0, 14)
         descLbl.Position = UDim2.new(0, 10, 0, 20)
         descLbl.BackgroundTransparency = 1
-        descLbl.Text = opt.Desc
+        descLbl.Text = L(opt.DescKey)
         descLbl.TextColor3 = Color3.fromRGB(170, 170, 175)
         descLbl.TextXAlignment = Enum.TextXAlignment.Left
         descLbl.Font = Enum.Font.Gotham
         descLbl.TextSize = 9
         descLbl.ZIndex = 10
         descLbl.Parent = itemBtn
+
+        RegisterLocalizer(function()
+            nameLbl.Text = L(opt.LabelKey)
+            descLbl.Text = L(opt.DescKey)
+        end)
 
         local checkBox = Instance.new("Frame")
         checkBox.Size = UDim2.fromOffset(18, 18)
@@ -2974,6 +2618,10 @@ local function createGhostShootCollapsible(parent, order)
     end
 
     refreshPriorityUI()
+    RegisterLocalizer(function()
+        tLabel.Text = L("GhostShootTitle")
+        refreshPriorityUI()
+    end)
 
     local function setMainState(newVal)
         state = newVal
@@ -3026,7 +2674,7 @@ local function createAnimalSubMenu(parent, order)
     titleLbl.Size = UDim2.new(1, -90, 0, 18)
     titleLbl.Position = UDim2.new(0, 10, 0, 4)
     titleLbl.BackgroundTransparency = 1
-    titleLbl.Text = "เลือกสัตว์ที่ต้องการเปิด ESP (8 ชนิด)"
+    titleLbl.Text = L("AnimalMenuTitle")
     titleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
     titleLbl.TextXAlignment = Enum.TextXAlignment.Left
     titleLbl.Font = Enum.Font.GothamSemibold
@@ -3038,7 +2686,7 @@ local function createAnimalSubMenu(parent, order)
     statusLbl.Size = UDim2.new(1, -90, 0, 16)
     statusLbl.Position = UDim2.new(0, 10, 0, 23)
     statusLbl.BackgroundTransparency = 1
-    statusLbl.Text = "ไม่ได้เลือกสัตว์ (กดเพื่อเปิดเมนูย่อย)"
+    statusLbl.Text = L("AnimalNone")
     statusLbl.TextColor3 = Color3.fromRGB(175, 175, 180)
     statusLbl.TextXAlignment = Enum.TextXAlignment.Left
     statusLbl.Font = Enum.Font.Gotham
@@ -3082,13 +2730,23 @@ local function createAnimalSubMenu(parent, order)
     subList.SortOrder = Enum.SortOrder.LayoutOrder
     subList.Parent = subPanel
 
+    local itemLabels = {}
+
     local function refreshSelectedSummary()
         local chosen = {}
         for _, key in ipairs(AnimalDisplayOrder) do
-            if SelectedAnimals[key] then table.insert(chosen, key) end
+            if SelectedAnimals[key] then table.insert(chosen, GetAnimalTag(key)) end
         end
-        statusLbl.Text = (#chosen == 0) and "ไม่ได้เลือกสัตว์ (กดเพื่อเปิดเมนูย่อย)" or ("กำลังเปิด: " .. table.concat(chosen, ", "))
+        statusLbl.Text = (#chosen == 0) and L("AnimalNone") or (L("AnimalActivePrefix") .. table.concat(chosen, ", "))
     end
+
+    RegisterLocalizer(function()
+        titleLbl.Text = L("AnimalMenuTitle")
+        for key, lbl in pairs(itemLabels) do
+            lbl.Text = GetAnimalTag(key)
+        end
+        refreshSelectedSummary()
+    end)
 
     for idx, animalKey in ipairs(AnimalDisplayOrder) do
         local animalInfo = AnimalRegistry[animalKey]
@@ -3118,13 +2776,14 @@ local function createAnimalSubMenu(parent, order)
         nameLbl.Size = UDim2.new(1, -60, 1, 0)
         nameLbl.Position = UDim2.new(0, 28, 0, 0)
         nameLbl.BackgroundTransparency = 1
-        nameLbl.Text = animalInfo.Tag
+        nameLbl.Text = GetAnimalTag(animalKey)
         nameLbl.TextColor3 = Color3.fromRGB(240, 240, 245)
         nameLbl.TextXAlignment = Enum.TextXAlignment.Left
         nameLbl.Font = Enum.Font.GothamMedium
         nameLbl.TextSize = 12
         nameLbl.ZIndex = 10
         nameLbl.Parent = itemBtn
+        itemLabels[animalKey] = nameLbl
 
         local checkBox = Instance.new("Frame")
         checkBox.Size = UDim2.fromOffset(18, 18)
@@ -3172,30 +2831,218 @@ local function createAnimalSubMenu(parent, order)
     end)
 end
 
+-- หน้าต่างพับสำหรับเปลี่ยนภาษา (ไทย / อังกฤษ, ค่าเริ่มต้นไทย)
+local function createLanguageCollapsible(parent, order)
+    local container = Instance.new("Frame")
+    container.Size = UDim2.new(1, 0, 0, 0)
+    container.AutomaticSize = Enum.AutomaticSize.Y
+    container.LayoutOrder = order
+    container.BackgroundTransparency = 1
+    container.ZIndex = 8
+    container.Parent = parent
+
+    local layout = Instance.new("UIListLayout")
+    layout.Padding = UDim.new(0, 6)
+    layout.SortOrder = Enum.SortOrder.LayoutOrder
+    layout.Parent = container
+
+    local triggerBtn = Instance.new("TextButton")
+    triggerBtn.Size = UDim2.new(1, 0, 0, 44)
+    triggerBtn.LayoutOrder = 1
+    triggerBtn.BackgroundColor3 = Color3.fromRGB(23, 23, 26)
+    triggerBtn.BackgroundTransparency = 0.36
+    triggerBtn.Text = ""
+    triggerBtn.AutoButtonColor = false
+    triggerBtn.ZIndex = 8
+    triggerBtn.Parent = container
+    addCorner(triggerBtn, 7)
+    addStroke(triggerBtn, Color3.fromRGB(230, 230, 235), 1.1, 0.35)
+
+    local titleLbl = Instance.new("TextLabel")
+    titleLbl.Size = UDim2.new(1, -60, 0, 18)
+    titleLbl.Position = UDim2.new(0, 10, 0, 4)
+    titleLbl.BackgroundTransparency = 1
+    titleLbl.Text = L("LangMenuTitle")
+    titleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+    titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+    titleLbl.Font = Enum.Font.GothamSemibold
+    titleLbl.TextSize = 12
+    titleLbl.ZIndex = 9
+    titleLbl.Parent = triggerBtn
+
+    local statusLbl = Instance.new("TextLabel")
+    statusLbl.Size = UDim2.new(1, -60, 0, 16)
+    statusLbl.Position = UDim2.new(0, 10, 0, 23)
+    statusLbl.BackgroundTransparency = 1
+    statusLbl.Text = L("LangSubPrefix") .. (CurrentLang == "EN" and "English (EN)" or "ไทย (TH)")
+    statusLbl.TextColor3 = Color3.fromRGB(175, 175, 180)
+    statusLbl.TextXAlignment = Enum.TextXAlignment.Left
+    statusLbl.Font = Enum.Font.Gotham
+    statusLbl.TextSize = 10
+    statusLbl.ZIndex = 9
+    statusLbl.Parent = triggerBtn
+
+    local arrowLbl = Instance.new("TextLabel")
+    arrowLbl.Size = UDim2.fromOffset(24, 24)
+    arrowLbl.Position = UDim2.new(1, -30, 0.5, -12)
+    arrowLbl.BackgroundTransparency = 1
+    arrowLbl.Text = "▾"
+    arrowLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+    arrowLbl.Font = Enum.Font.GothamBold
+    arrowLbl.TextSize = 14
+    arrowLbl.ZIndex = 9
+    arrowLbl.Parent = triggerBtn
+
+    local subPanel = Instance.new("Frame")
+    subPanel.Size = UDim2.new(1, 0, 0, 0)
+    subPanel.AutomaticSize = Enum.AutomaticSize.Y
+    subPanel.LayoutOrder = 2
+    subPanel.BackgroundColor3 = Color3.fromRGB(14, 14, 16)
+    subPanel.BackgroundTransparency = 0.42
+    subPanel.Visible = false
+    subPanel.ZIndex = 8
+    subPanel.Parent = container
+    addCorner(subPanel, 7)
+    addStroke(subPanel, Color3.fromRGB(235, 235, 235), 1.1, 0.3)
+
+    local subPad = Instance.new("UIPadding")
+    subPad.PaddingTop = UDim.new(0, 7)
+    subPad.PaddingBottom = UDim.new(0, 7)
+    subPad.PaddingLeft = UDim.new(0, 7)
+    subPad.PaddingRight = UDim.new(0, 7)
+    subPad.Parent = subPanel
+
+    local subList = Instance.new("UIListLayout")
+    subList.Padding = UDim.new(0, 5)
+    subList.SortOrder = Enum.SortOrder.LayoutOrder
+    subList.Parent = subPanel
+
+    local options = {
+        { Code = "TH", TitleKey = "THOptionTitle", DescKey = "THOptionDesc" },
+        { Code = "EN", TitleKey = "ENOptionTitle", DescKey = "ENOptionDesc" }
+    }
+
+    local visuals = {}
+
+    local function refreshLangUI()
+        titleLbl.Text = L("LangMenuTitle")
+        statusLbl.Text = L("LangSubPrefix") .. (CurrentLang == "EN" and "English (EN)" or "ไทย (TH)")
+        for code, vis in pairs(visuals) do
+            local active = (code == CurrentLang)
+            vis.NameLbl.Text = L(vis.TitleKey)
+            vis.DescLbl.Text = L(vis.DescKey)
+            vis.Btn.BackgroundColor3 = active and Color3.fromRGB(32, 32, 36) or Color3.fromRGB(22, 22, 25)
+            vis.Box.BackgroundColor3 = active and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(30, 30, 34)
+            vis.Mark.Visible = active
+        end
+    end
+
+    for idx, opt in ipairs(options) do
+        local itemBtn = Instance.new("TextButton")
+        itemBtn.Size = UDim2.new(1, 0, 0, 38)
+        itemBtn.LayoutOrder = idx
+        itemBtn.BackgroundColor3 = Color3.fromRGB(22, 22, 25)
+        itemBtn.BackgroundTransparency = 0.32
+        itemBtn.Text = ""
+        itemBtn.AutoButtonColor = false
+        itemBtn.ZIndex = 9
+        itemBtn.Parent = subPanel
+        addCorner(itemBtn, 6)
+        addStroke(itemBtn, Color3.fromRGB(210, 210, 215), 0.9, 0.55)
+
+        local nameLbl = Instance.new("TextLabel")
+        nameLbl.Size = UDim2.new(1, -40, 0, 17)
+        nameLbl.Position = UDim2.new(0, 10, 0, 3)
+        nameLbl.BackgroundTransparency = 1
+        nameLbl.Text = L(opt.TitleKey)
+        nameLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+        nameLbl.TextXAlignment = Enum.TextXAlignment.Left
+        nameLbl.Font = Enum.Font.GothamSemibold
+        nameLbl.TextSize = 11
+        nameLbl.ZIndex = 10
+        nameLbl.Parent = itemBtn
+
+        local descLbl = Instance.new("TextLabel")
+        descLbl.Size = UDim2.new(1, -40, 0, 14)
+        descLbl.Position = UDim2.new(0, 10, 0, 20)
+        descLbl.BackgroundTransparency = 1
+        descLbl.Text = L(opt.DescKey)
+        descLbl.TextColor3 = Color3.fromRGB(170, 170, 175)
+        descLbl.TextXAlignment = Enum.TextXAlignment.Left
+        descLbl.Font = Enum.Font.Gotham
+        descLbl.TextSize = 9
+        descLbl.ZIndex = 10
+        descLbl.Parent = itemBtn
+
+        local checkBox = Instance.new("Frame")
+        checkBox.Size = UDim2.fromOffset(18, 18)
+        checkBox.Position = UDim2.new(1, -26, 0.5, -9)
+        checkBox.BackgroundColor3 = Color3.fromRGB(30, 30, 34)
+        checkBox.ZIndex = 10
+        checkBox.Parent = itemBtn
+        addCorner(checkBox, 4)
+        addStroke(checkBox, Color3.fromRGB(245, 245, 245), 1.1, 0.25)
+
+        local checkMark = Instance.new("TextLabel")
+        checkMark.Size = UDim2.fromScale(1, 1)
+        checkMark.BackgroundTransparency = 1
+        checkMark.Text = "✓"
+        checkMark.TextColor3 = Color3.fromRGB(15, 15, 17)
+        checkMark.Font = Enum.Font.GothamBold
+        checkMark.TextSize = 11
+        checkMark.Visible = false
+        checkMark.ZIndex = 10
+        checkMark.Parent = checkBox
+
+        visuals[opt.Code] = {
+            Btn = itemBtn,
+            NameLbl = nameLbl,
+            DescLbl = descLbl,
+            TitleKey = opt.TitleKey,
+            DescKey = opt.DescKey,
+            Box = checkBox,
+            Mark = checkMark
+        }
+
+        itemBtn.MouseButton1Click:Connect(function()
+            ApplyLanguage(opt.Code)
+        end)
+    end
+
+    refreshLangUI()
+    RegisterLocalizer(refreshLangUI)
+
+    local expanded = false
+    triggerBtn.MouseButton1Click:Connect(function()
+        expanded = not expanded
+        subPanel.Visible = expanded
+        arrowLbl.Text = expanded and "▴" or "▾"
+    end)
+end
+
 -- ==========================================
 -- 8. POPULATE TABS
 -- ==========================================
-local GeneralPage = createTab("ทั่วไป", "⚙", 1)
-local CookPage = createTab("ทำอาหาร", "🍳", 2)
-local ESPPage = createTab("ESP", "👁", 3)
-local PlayerPage = createTab("ผู้เล่น", "🧑", 4)
-local SettingsPage = createTab("ตั้งค่า", "🛠", 5)
+local GeneralPage = createTab("General", "TabGeneral", "⚙", 1)
+local ESPPage = createTab("ESP", "TabESP", "👁", 2)
+local PlayerPage = createTab("Player", "TabPlayer", "🧑", 3)
+local SettingsPage = createTab("Settings", "TabSettings", "🛠", 4)
 
-local CombatCard = createCard(GeneralPage, "ตัดไม้ ขุดหิน และยิงออโต้", 1)
+local CombatCard = createCard(GeneralPage, "CombatCard", 1)
 
-createToggle(CombatCard, "ตัดไม้ออโต้ (Auto Chop Tree)", "ถือมีดพร้าแล้วอยู่ใกล้ต้นไม้ ระบบจะตัดให้ออโต้แบบลื่นๆ", false, 1, function(state)
+createToggle(CombatCard, "ChopTitle", "ChopDesc", false, 1, function(state)
     Settings.AutoChopTree = state
     LastChopTick = 0
     if state then EnsureGatherCache() end
 end)
 
-createToggle(CombatCard, "ขุดหินออโต้ (Auto Mine Rock)", "ถือที่ขุดแล้วอยู่ใกล้หิน ระบบจะขุดให้ออโต้แบบลื่นๆ", false, 2, function(state)
+createToggle(CombatCard, "MineTitle", "MineDesc", false, 2, function(state)
     Settings.AutoMineRock = state
     LastMineTick = 0
     if state then EnsureGatherCache() end
 end)
 
-createToggle(CombatCard, "ยิงออโต้ (Auto Shoot)", "ล็อกและยิงเมื่อไม่มีสิ่งกีดขวางบัง (เปิด FOV จะยิงเฉพาะในวง)", Settings.AutoShoot, 3, function(state)
+createToggle(CombatCard, "ShootTitle", "ShootDesc", Settings.AutoShoot, 3, function(state)
     Settings.AutoShoot = state
     LockedTargetModel = nil
     LockedTargetUntil = 0
@@ -3204,131 +3051,83 @@ end)
 
 createGhostShootCollapsible(CombatCard, 4)
 
-createToggle(CombatCard, "ยิงสัตว์ที่เปิด ESP ไว้", "ล็อกและยิงเฉพาะสัตว์ที่เปิด ESP อยู่และไม่ถูกบัง", Settings.AutoShootAnimal, 5, function(state)
+createToggle(CombatCard, "ShootAnimalTitle", "ShootAnimalDesc", Settings.AutoShootAnimal, 5, function(state)
     Settings.AutoShootAnimal = state
     LockedTargetModel = nil
     LockedTargetUntil = 0
     if state then ScanWorld() end
 end)
 
-createSlider(CombatCard, "ระยะยิง (Shoot Range)", 10, 300, Settings.ShootRange, " m", 6, function(val)
+createSlider(CombatCard, "ShootRangeTitle", 10, 300, Settings.ShootRange, " m", 6, function(val)
     Settings.ShootRange = val
 end)
 
-local FOVCard = createCard(GeneralPage, "ตั้งค่าวง FOV (FOV Settings)", 2)
+local FOVCard = createCard(GeneralPage, "FOVCard", 2)
 
-createToggle(FOVCard, "แสดงวง FOV (Show FOV)", "เปิดเพื่อยิงเฉพาะในวง FOV / ปิดเพื่อยิงตามระยะที่ตั้งไว้", false, 1, function(state)
+createToggle(FOVCard, "ShowFOVTitle", "ShowFOVDesc", false, 1, function(state)
     Settings.ShowFOV = state
     UpdateFOVCircleVisual()
 end)
 
-createSlider(FOVCard, "ความกว้างวง FOV (FOV Radius)", 20, 450, Settings.FOVRadius, " px", 2, function(val)
+createSlider(FOVCard, "FOVRadiusTitle", 20, 450, Settings.FOVRadius, " px", 2, function(val)
     Settings.FOVRadius = val
     UpdateFOVCircleVisual()
 end)
 
-local CookCard = createCard(CookPage, "มินิเกมทำอาหาร / ย่าง (Auto Cook)", 1)
-
-local _, _, cookDescRef = createToggle(
-    CookCard,
-    "ทำอาหารออโต้ (Auto Cook Minigame)",
-    "กด E -> เลือกเนื้อ & ยืนยัน -> หลอด 1 ปรุงสุกแล้วกลับด้าน -> หลอด 2 ปรุงสุกแล้วหยิบ",
-    false,
-    1,
-    function(state)
-        Settings.AutoCook = state
-        HasFlippedSide1 = false
-        if not state then
-            CookStatusText = "สถานะ: ปิดอยู่"
-            if CookStatusLabelRef and CookStatusLabelRef.Parent then
-                CookStatusLabelRef.Text = CookStatusText
-            end
-        else
-            CookStatusText = "สถานะ: กด E หน้าเตาไฟเพื่อเปิดเมนูเลือกเนื้อ"
-            if CookStatusLabelRef and CookStatusLabelRef.Parent then
-                CookStatusLabelRef.Text = CookStatusText
-            end
-        end
-    end
-)
-CookStatusLabelRef = cookDescRef
-
-local AnimalCard = createCard(ESPPage, "สัตว์ในแมพ (Animal ESP)", 1)
+local AnimalCard = createCard(ESPPage, "AnimalCard", 1)
 createAnimalSubMenu(AnimalCard, 1)
 
-local LocationCard = createCard(ESPPage, "สมบัติ จุดเกิดและตัวช่วยแสดงผล", 2)
-createToggle(LocationCard, "ESP สมบัติ (Treasure)", "มองเห็นสมบัติ หีบ และของมีค่าในแมพ กรอบสีทอง", false, 1, function(state)
+local LocationCard = createCard(ESPPage, "LocationCard", 2)
+createToggle(LocationCard, "TreasureTitle", "TreasureDesc", false, 1, function(state)
     Settings.ESP_Treasure = state
     if state then ScanWorld() else ClearBucketESP("Treasure") end
 end)
 
-createToggle(LocationCard, "ESP วิญญาณ / ซอมบี้", "จับตัววิญญาณและซอมบี้จริง กรอบสีแดง (ไม่จับจุดแดงตามพุ่ม)", false, 2, function(state)
+createToggle(LocationCard, "GhostESPTitle", "GhostESPDesc", false, 2, function(state)
     Settings.ESP_Ghost = state
     if state then ScanWorld() else ClearBucketESP("Ghost") end
 end)
 
-createToggle(LocationCard, "ESP บ้านจุดเกิด (Spawn House)", "เปิด/ปิดการมองเห็นบ้านจุดเกิด / เซฟโซน", false, 3, function(state)
+createToggle(LocationCard, "SpawnTitle", "SpawnDesc", false, 3, function(state)
     Settings.ESP_SpawnHouse = state
     if state then ScanWorld() else ClearBucketESP("SpawnHouse") end
 end)
 
-createToggle(LocationCard, "แสดงระยะทาง (Show Distance)", "แสดงระยะห่างเป็นเมตรใต้ชื่อเป้าหมาย", true, 4, function(state)
+createToggle(LocationCard, "DistTitle", "DistDesc", true, 4, function(state)
     Settings.ShowDistance = state
 end)
 
-local VisualCard = createCard(PlayerPage, "สถานะผู้เล่นและการมองเห็น (Player & Visuals)", 1)
+local VisualCard = createCard(PlayerPage, "VisualCard", 1)
 
-createToggle(VisualCard, "สติไม่ลด (No Sanity Drain)", "ล็อกค่า SANITY ไม่ให้ลดลงระหว่างเล่น", false, 1, function(state)
+createToggle(VisualCard, "SanityTitle", "SanityDesc", false, 1, function(state)
     Settings.NoSanityDrain = state
     if state then ApplyNoSanityDrain() end
 end)
 
-createToggle(VisualCard, "หมอก (No Fog)", "เปิดเพื่อปิดหมอกและเอฟเฟกต์ฟุ้งในฉาก / ปิดเพื่อคืนค่าเดิม", false, 2, function(state)
+createToggle(VisualCard, "NoFogTitle", "NoFogDesc", false, 2, function(state)
     Settings.NoFog = state
     if state then ApplyNoFog() else RestoreFog() end
 end)
 
-createToggle(VisualCard, "Fullbright (กลางคืนสว่าง)", "เพิ่มความสว่างให้ชัดเหมือนตอนเช้า คมชัดและไม่กระพริบ", false, 3, function(state)
+createToggle(VisualCard, "FullbrightTitle", "FullbrightDesc", false, 3, function(state)
     Settings.Fullbright = state
     if state then ApplyNightFullbright() else RestoreFullbright() end
 end)
 
-local HubConfigCard = createCard(SettingsPage, "ตั้งค่าหน้าต่างและมือถือ (Hub & Mobile)", 1)
-
-createToggle(HubConfigCard, "พื้นหลังอนิเมะ (Anime BG)", "เปิด/ปิดรูปพื้นหลังอนิเมะในหน้าต่าง SNOW HUB", Settings.ShowAnimeBg, 1, function(state)
-    Settings.ShowAnimeBg = state
-    BgImage.Visible = state
-end)
-
-createSlider(HubConfigCard, "ความมืดทับพื้นหลัง (Tint %)", 0, 90, math.floor(Settings.BgTintAlpha * 100 + 0.5), "%", 2, function(val)
-    Settings.BgTintAlpha = val / 100
-    BgTint.BackgroundTransparency = Settings.BgTintAlpha
-end)
-
-createActionButton(HubConfigCard, "รีเซ็ตตำแหน่งหน้าต่าง", "คืนค่าตำแหน่งหน้าต่างหลักและปุ่ม SNOW HUB กลับกึ่งกลาง/มุมเดิม", "รีเซ็ต", 3, function()
-    MainFrame.Position = UDim2.fromScale(0.5, 0.5)
-    ReopenBtn.Position = DefaultReopenPos
-    RefreshResponsiveScale()
-end)
-
-createActionButton(HubConfigCard, "ซ่อมปุ่มควบคุมมือถือ", "บังคับแสดงและเปิดใช้งาน TouchGui / ปุ่มควบคุมหน้าจอ", "ซ่อมปุ่ม", 4, function(btn)
-    KeepMobileTouchControlsHealthy()
-    btn.Text = "เรียบร้อย ✓"
-    task.delay(1.0, function()
-        if btn and btn.Parent then
-            btn.Text = "ซ่อมปุ่ม"
-        end
-    end)
-end)
+-- หมวดหมู่ตั้งค่า: มีเฉพาะเปลี่ยนภาษา (ไทย/อังกฤษ) แบบหน้าต่างพับ
+local LangSettingsCard = createCard(SettingsPage, "LangCard", 1)
+createLanguageCollapsible(LangSettingsCard, 1)
 
 SearchInput:GetPropertyChangedSignal("Text"):Connect(function()
     local q = SearchInput.Text:lower()
-    for tabName, navData in pairs(NavButtons) do
-        navData.Button.Visible = (q == "" or tabName:lower():find(q, 1, true) ~= nil)
+    for tabKey, navData in pairs(NavButtons) do
+        local localizedName = L(navData.LangKey):lower()
+        navData.Button.Visible = (q == "" or tabKey:lower():find(q, 1, true) ~= nil or localizedName:find(q, 1, true) ~= nil)
     end
 end)
 
-setActiveTab("ทั่วไป")
+ApplyLanguage("TH")
+setActiveTab("General")
 MainFrame.Visible = true
 ReopenBtn.Visible = false
 KeepMobileTouchControlsHealthy()
