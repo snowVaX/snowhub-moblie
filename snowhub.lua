@@ -1,5 +1,5 @@
 --[[
-    SNOW HUB - Mobile Edition (Full Script • Anime Background 93412740408295 + Touch Safe + Auto Shoot Under Auto Mine + Ghost/Zombie & Selected ESP Animal + FOV Optional Filter + Default Range 65 + Default FOV 40px)
+    SNOW HUB - Mobile Edition (Full Script • Anime Background 93412740408295 + Touch Safe + Auto Shoot Under Auto Mine + Ghost/Zombie Collapsible Priority [Closest / Lowest HP] + FOV Optional Filter + Wall/Obstacle Line-of-Sight Check + Default Range 65 + Default FOV 40px)
 ]]
 
 if not getgenv().ProtectedGui then
@@ -129,6 +129,7 @@ local Settings = {
     GatherRange = 18,
     AutoShoot = false,
     AutoShootGhostZombie = true,
+    GhostShootPriority = "Closest", -- "Closest" | "LowestHP"
     AutoShootAnimal = true,
     ShootRange = 65,
     ShowFOV = false,
@@ -746,6 +747,41 @@ local function GetTargetAimPart(model)
         or model:FindFirstChildWhichIsA("BasePart", true)
 end
 
+local function GetTargetHealthInfo(model)
+    if not model or not model.Parent then return nil, nil end
+
+    local hum = model:FindFirstChildOfClass("Humanoid")
+    if hum then
+        local hp = tonumber(hum.Health)
+        local maxHp = tonumber(hum.MaxHealth)
+        if hp and hp >= 0 then
+            return hp, (maxHp and maxHp > 0) and maxHp or math.max(hp, 100)
+        end
+    end
+
+    if model:IsA("Model") or model:IsA("BasePart") then
+        for attrName, attrVal in pairs(model:GetAttributes()) do
+            local lower = tostring(attrName):lower()
+            if (lower == "hp" or lower == "health" or lower:find("health", 1, true) or lower:find("hp", 1, true))
+                and not lower:find("max", 1, true) and typeof(attrVal) == "number" then
+                local maxAttr = model:GetAttribute("MaxHealth") or model:GetAttribute("MaxHP") or math.max(attrVal, 100)
+                return attrVal, tonumber(maxAttr) or math.max(attrVal, 100)
+            end
+        end
+
+        for _, desc in ipairs(model:GetDescendants()) do
+            if desc:IsA("NumberValue") or desc:IsA("IntValue") then
+                local lower = desc.Name:lower()
+                if lower == "hp" or lower == "health" then
+                    return tonumber(desc.Value), 100
+                end
+            end
+        end
+    end
+
+    return nil, nil
+end
+
 -- ==========================================
 -- 4. ESP CORE FUNCTIONS
 -- ==========================================
@@ -1135,7 +1171,72 @@ local function IsAllowedShootTarget(model)
     return false
 end
 
-local function EvaluateTargetCandidate(targetModel, cam, originPos, screenCenter, guiInset, radiusLimit, maxRange, requireFOV)
+local function HasClearLineOfSight(fromPos, aimPart, targetModel)
+    if not aimPart or not aimPart:IsA("BasePart") then return false end
+
+    local targetPos = aimPart.Position
+    local rayOrigin = fromPos
+    local rayVec = targetPos - rayOrigin
+    local totalDist = rayVec.Magnitude
+    if totalDist <= 0.1 then return true end
+
+    local direction = rayVec / totalDist
+    local params = RaycastParams.new()
+    params.FilterType = Enum.RaycastFilterType.Exclude
+    params.IgnoreWater = true
+
+    local excludeList = {}
+    if LocalPlayer.Character then
+        table.insert(excludeList, LocalPlayer.Character)
+    end
+    if targetModel then
+        table.insert(excludeList, targetModel)
+    end
+    local cam = Workspace.CurrentCamera
+    if cam then
+        table.insert(excludeList, cam)
+    end
+    params.FilterDescendantsInstances = excludeList
+
+    local maxSteps = 8
+    local stepOrigin = rayOrigin
+    for _ = 1, maxSteps do
+        local remaining = targetPos - stepOrigin
+        local remDist = remaining.Magnitude
+        if remDist <= 0.1 then
+            return true
+        end
+
+        local result = Workspace:Raycast(stepOrigin, remaining, params)
+        if not result then
+            return true
+        end
+
+        local hitPart = result.Instance
+        if hitPart then
+            if targetModel and hitPart:IsDescendantOf(targetModel) then
+                return true
+            end
+            if IsPlayerCharacterObj(hitPart) then
+                table.insert(excludeList, hitPart:FindFirstAncestorOfClass("Model") or hitPart)
+                params.FilterDescendantsInstances = excludeList
+                stepOrigin = result.Position + direction * 0.08
+            elseif not hitPart.CanCollide or hitPart.Transparency > 0.85 then
+                table.insert(excludeList, hitPart)
+                params.FilterDescendantsInstances = excludeList
+                stepOrigin = result.Position + direction * 0.08
+            else
+                return false
+            end
+        else
+            return false
+        end
+    end
+
+    return false
+end
+
+local function EvaluateTargetCandidate(targetModel, cam, originPos, screenCenter, guiInset, radiusLimit, maxRange, requireFOV, customPriority)
     if not IsAllowedShootTarget(targetModel) then
         return nil, nil
     end
@@ -1166,7 +1267,24 @@ local function EvaluateTargetCandidate(targetModel, cam, originPos, screenCenter
         return nil, nil
     end
 
-    local score = requireFOV and effectivePixelDist or worldDist
+    if not HasClearLineOfSight(cam.CFrame.Position, aimPart, targetModel) then
+        return nil, nil
+    end
+
+    local score
+    if customPriority == "LowestHP" then
+        local hp = GetTargetHealthInfo(targetModel)
+        if hp ~= nil then
+            score = hp + (worldDist * 0.001)
+        else
+            score = worldDist + 100000
+        end
+    elseif requireFOV then
+        score = effectivePixelDist
+    else
+        score = worldDist
+    end
+
     return aimPart, score
 end
 
@@ -1203,7 +1321,8 @@ local function FindBestLockedTarget()
     local now = tick()
 
     if LockedTargetModel and now < LockedTargetUntil and IsAllowedShootTarget(LockedTargetModel) then
-        local stickyPart = EvaluateTargetCandidate(LockedTargetModel, cam, originPos, screenCenter, guiInset, radiusLimit, maxRange, requireFOV)
+        local stickyPriority = IsValidGhostOnlyModel(LockedTargetModel) and Settings.GhostShootPriority or nil
+        local stickyPart = EvaluateTargetCandidate(LockedTargetModel, cam, originPos, screenCenter, guiInset, radiusLimit, maxRange, requireFOV, stickyPriority)
         if stickyPart then
             return LockedTargetModel, stickyPart
         else
@@ -1215,12 +1334,12 @@ local function FindBestLockedTarget()
     local bestAimPart = nil
     local bestScore = math.huge
 
-    local function considerPool(pool, validator)
+    local function considerPool(pool, validator, priorityMode)
         for targetModel in pairs(pool) do
             if not targetModel or not targetModel.Parent or (validator and not validator(targetModel)) then
                 pool[targetModel] = nil
             else
-                local aimPart, score = EvaluateTargetCandidate(targetModel, cam, originPos, screenCenter, guiInset, radiusLimit, maxRange, requireFOV)
+                local aimPart, score = EvaluateTargetCandidate(targetModel, cam, originPos, screenCenter, guiInset, radiusLimit, maxRange, requireFOV, priorityMode)
                 if aimPart and score and score < bestScore then
                     bestScore = score
                     bestModel = targetModel
@@ -1231,7 +1350,7 @@ local function FindBestLockedTarget()
     end
 
     if Settings.AutoShootGhostZombie then
-        considerPool(TrackedGhostsOnly, IsValidGhostOnlyModel)
+        considerPool(TrackedGhostsOnly, IsValidGhostOnlyModel, Settings.GhostShootPriority)
     end
 
     if Settings.AutoShootAnimal and HasAnyAnimalSelected() then
@@ -1239,7 +1358,7 @@ local function FindBestLockedTarget()
             if isEnabled and TrackedAnimalsByKey[animalKey] then
                 considerPool(TrackedAnimalsByKey[animalKey], function(m)
                     return IsAnimalESPActive(m)
-                end)
+                end, nil)
             end
         end
     end
@@ -1247,14 +1366,23 @@ local function FindBestLockedTarget()
     if bestModel and bestAimPart then
         LockedTargetModel = bestModel
         LockedTargetUntil = now + 0.55
+    else
+        LockedTargetModel = nil
     end
 
     return bestModel, bestAimPart
 end
 
 local LastShootTick = 0
-local function FireAtTarget(aimPart)
-    if not aimPart then return end
+local function FireAtTarget(targetModel, aimPart)
+    if not aimPart or not aimPart.Parent then return end
+    local cam = Workspace.CurrentCamera
+    if not cam then return end
+    if not HasClearLineOfSight(cam.CFrame.Position, aimPart, targetModel) then
+        LockedTargetModel = nil
+        return
+    end
+
     local gun = GetEquippedGun()
     if not gun then return end
 
@@ -1306,9 +1434,9 @@ RunService.RenderStepped:Connect(function()
 
     local equippedGun = GetEquippedGun()
     if Settings.AutoShoot and equippedGun ~= nil then
-        local _, targetAimPart = FindBestLockedTarget()
+        local targetModel, targetAimPart = FindBestLockedTarget()
         if targetAimPart then
-            FireAtTarget(targetAimPart)
+            FireAtTarget(targetModel, targetAimPart)
         end
     end
 end)
@@ -2101,7 +2229,7 @@ local function createActionButton(parent, title, desc, btnText, order, onClick)
     return row, actBtn
 end
 
-local function createAutoShootSubMenu(parent, order)
+local function createGhostShootCollapsible(parent, order)
     local container = Instance.new("Frame")
     container.Size = UDim2.new(1, 0, 0, 0)
     container.AutomaticSize = Enum.AutomaticSize.Y
@@ -2123,13 +2251,13 @@ local function createAutoShootSubMenu(parent, order)
     mainRow.ZIndex = 8
     mainRow.Parent = container
     addCorner(mainRow, 7)
-    addStroke(mainRow, Color3.fromRGB(230, 230, 235), 1.1, 0.35)
+    addStroke(mainRow, Color3.fromRGB(215, 215, 220), 0.9, 0.55)
 
     local tLabel = Instance.new("TextLabel")
     tLabel.Size = UDim2.new(1, -110, 0, 18)
     tLabel.Position = UDim2.new(0, 10, 0, 4)
     tLabel.BackgroundTransparency = 1
-    tLabel.Text = "ยิงออโต้ (Auto Shoot)"
+    tLabel.Text = "ยิงวิญญาณ / ซอมบี้"
     tLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
     tLabel.TextXAlignment = Enum.TextXAlignment.Left
     tLabel.Font = Enum.Font.GothamSemibold
@@ -2141,7 +2269,7 @@ local function createAutoShootSubMenu(parent, order)
     dLabel.Size = UDim2.new(1, -110, 0, 16)
     dLabel.Position = UDim2.new(0, 10, 0, 23)
     dLabel.BackgroundTransparency = 1
-    dLabel.Text = "ล็อกเป้าและยิงตามระยะ (เปิด FOV จะยิงเฉพาะในวง)"
+    dLabel.Text = "โหมด: " .. (Settings.GhostShootPriority == "LowestHP" and "ยิงตัวเลือดน้อยสุด" or "ยิงตัวใกล้สุด")
     dLabel.TextColor3 = Color3.fromRGB(175, 175, 180)
     dLabel.TextXAlignment = Enum.TextXAlignment.Left
     dLabel.Font = Enum.Font.Gotham
@@ -2164,7 +2292,7 @@ local function createAutoShootSubMenu(parent, order)
     addCorner(subBtn, 6)
     addStroke(subBtn, Color3.fromRGB(220, 220, 225), 0.9, 0.45)
 
-    local state = Settings.AutoShoot
+    local state = Settings.AutoShootGhostZombie
     local pill = Instance.new("TextButton")
     pill.Size = UDim2.fromOffset(44, 22)
     pill.Position = UDim2.new(1, -54, 0.5, -11)
@@ -2198,10 +2326,10 @@ local function createAutoShootSubMenu(parent, order)
     addStroke(subPanel, Color3.fromRGB(235, 235, 235), 1.1, 0.3)
 
     local subPad = Instance.new("UIPadding")
-    subPad.PaddingTop = UDim.new(0, 6)
-    subPad.PaddingBottom = UDim.new(0, 6)
-    subPad.PaddingLeft = UDim.new(0, 6)
-    subPad.PaddingRight = UDim.new(0, 6)
+    subPad.PaddingTop = UDim.new(0, 7)
+    subPad.PaddingBottom = UDim.new(0, 7)
+    subPad.PaddingLeft = UDim.new(0, 7)
+    subPad.PaddingRight = UDim.new(0, 7)
     subPad.Parent = subPanel
 
     local subList = Instance.new("UIListLayout")
@@ -2209,23 +2337,104 @@ local function createAutoShootSubMenu(parent, order)
     subList.SortOrder = Enum.SortOrder.LayoutOrder
     subList.Parent = subPanel
 
-    createToggle(subPanel, "ยิงวิญญาณ / ซอมบี้", "ล็อกและยิงเฉพาะวิญญาณและซอมบี้ในระยะที่ตั้งไว้", Settings.AutoShootGhostZombie, 1, function(val)
-        Settings.AutoShootGhostZombie = val
-        LockedTargetModel = nil
-        LockedTargetUntil = 0
-        if val then ScanWorld() end
-    end)
+    local priorityOptions = {
+        { Id = "Closest", Label = "ยิงตัวใกล้สุด", Desc = "ล็อกวิญญาณ/ซอมบี้ที่อยู่ใกล้ตัวที่สุด" },
+        { Id = "LowestHP", Label = "ยิงตัวเลือดน้อยสุด", Desc = "ล็อกวิญญาณ/ซอมบี้ที่มีพลังชีวิตน้อยที่สุด" }
+    }
 
-    createToggle(subPanel, "ยิงสัตว์ที่เปิด ESP ไว้", "ล็อกและยิงเฉพาะสัตว์ที่เปิด ESP อยู่ในระยะที่ตั้งไว้", Settings.AutoShootAnimal, 2, function(val)
-        Settings.AutoShootAnimal = val
-        LockedTargetModel = nil
-        LockedTargetUntil = 0
-        if val then ScanWorld() end
-    end)
+    local optionVisuals = {}
+
+    local function refreshPriorityUI()
+        local activeId = Settings.GhostShootPriority
+        dLabel.Text = "โหมด: " .. (activeId == "LowestHP" and "ยิงตัวเลือดน้อยสุด" or "ยิงตัวใกล้สุด")
+
+        for id, vis in pairs(optionVisuals) do
+            local isSelected = (id == activeId)
+            vis.Btn.BackgroundColor3 = isSelected and Color3.fromRGB(32, 32, 36) or Color3.fromRGB(22, 22, 25)
+            vis.Box.BackgroundColor3 = isSelected and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(30, 30, 34)
+            vis.Mark.Visible = isSelected
+        end
+    end
+
+    for idx, opt in ipairs(priorityOptions) do
+        local itemBtn = Instance.new("TextButton")
+        itemBtn.Size = UDim2.new(1, 0, 0, 38)
+        itemBtn.LayoutOrder = idx
+        itemBtn.BackgroundColor3 = Color3.fromRGB(22, 22, 25)
+        itemBtn.BackgroundTransparency = 0.32
+        itemBtn.Text = ""
+        itemBtn.AutoButtonColor = false
+        itemBtn.ZIndex = 9
+        itemBtn.Parent = subPanel
+        addCorner(itemBtn, 6)
+        addStroke(itemBtn, Color3.fromRGB(210, 210, 215), 0.9, 0.55)
+
+        local nameLbl = Instance.new("TextLabel")
+        nameLbl.Size = UDim2.new(1, -40, 0, 17)
+        nameLbl.Position = UDim2.new(0, 10, 0, 3)
+        nameLbl.BackgroundTransparency = 1
+        nameLbl.Text = opt.Label
+        nameLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+        nameLbl.TextXAlignment = Enum.TextXAlignment.Left
+        nameLbl.Font = Enum.Font.GothamSemibold
+        nameLbl.TextSize = 11
+        nameLbl.ZIndex = 10
+        nameLbl.Parent = itemBtn
+
+        local descLbl = Instance.new("TextLabel")
+        descLbl.Size = UDim2.new(1, -40, 0, 14)
+        descLbl.Position = UDim2.new(0, 10, 0, 20)
+        descLbl.BackgroundTransparency = 1
+        descLbl.Text = opt.Desc
+        descLbl.TextColor3 = Color3.fromRGB(170, 170, 175)
+        descLbl.TextXAlignment = Enum.TextXAlignment.Left
+        descLbl.Font = Enum.Font.Gotham
+        descLbl.TextSize = 9
+        descLbl.ZIndex = 10
+        descLbl.Parent = itemBtn
+
+        local checkBox = Instance.new("Frame")
+        checkBox.Size = UDim2.fromOffset(18, 18)
+        checkBox.Position = UDim2.new(1, -26, 0.5, -9)
+        checkBox.BackgroundColor3 = Color3.fromRGB(30, 30, 34)
+        checkBox.ZIndex = 10
+        checkBox.Parent = itemBtn
+        addCorner(checkBox, 4)
+        addStroke(checkBox, Color3.fromRGB(245, 245, 245), 1.1, 0.25)
+
+        local checkMark = Instance.new("TextLabel")
+        checkMark.Size = UDim2.fromScale(1, 1)
+        checkMark.BackgroundTransparency = 1
+        checkMark.Text = "✓"
+        checkMark.TextColor3 = Color3.fromRGB(15, 15, 17)
+        checkMark.Font = Enum.Font.GothamBold
+        checkMark.TextSize = 11
+        checkMark.Visible = false
+        checkMark.ZIndex = 10
+        checkMark.Parent = checkBox
+
+        optionVisuals[opt.Id] = {
+            Btn = itemBtn,
+            Box = checkBox,
+            Mark = checkMark
+        }
+
+        itemBtn.MouseButton1Click:Connect(function()
+            Settings.GhostShootPriority = opt.Id
+            LockedTargetModel = nil
+            LockedTargetUntil = 0
+            refreshPriorityUI()
+            if Settings.AutoShoot and Settings.AutoShootGhostZombie then
+                ScanWorld()
+            end
+        end)
+    end
+
+    refreshPriorityUI()
 
     local function setMainState(newVal)
         state = newVal
-        Settings.AutoShoot = state
+        Settings.AutoShootGhostZombie = state
         LockedTargetModel = nil
         LockedTargetUntil = 0
         pill.BackgroundColor3 = state and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(45, 45, 50)
@@ -2442,9 +2651,23 @@ createToggle(CombatCard, "ขุดหินออโต้ (Auto Mine Rock)", "
     if state then EnsureGatherCache() end
 end)
 
-createAutoShootSubMenu(CombatCard, 3)
+createToggle(CombatCard, "ยิงออโต้ (Auto Shoot)", "ล็อกและยิงเมื่อไม่มีสิ่งกีดขวางบัง (เปิด FOV จะยิงเฉพาะในวง)", Settings.AutoShoot, 3, function(state)
+    Settings.AutoShoot = state
+    LockedTargetModel = nil
+    LockedTargetUntil = 0
+    if state then ScanWorld() end
+end)
 
-createSlider(CombatCard, "ระยะยิง (Shoot Range)", 10, 300, Settings.ShootRange, " m", 4, function(val)
+createGhostShootCollapsible(CombatCard, 4)
+
+createToggle(CombatCard, "ยิงสัตว์ที่เปิด ESP ไว้", "ล็อกและยิงเฉพาะสัตว์ที่เปิด ESP อยู่และไม่ถูกบัง", Settings.AutoShootAnimal, 5, function(state)
+    Settings.AutoShootAnimal = state
+    LockedTargetModel = nil
+    LockedTargetUntil = 0
+    if state then ScanWorld() end
+end)
+
+createSlider(CombatCard, "ระยะยิง (Shoot Range)", 10, 300, Settings.ShootRange, " m", 6, function(val)
     Settings.ShootRange = val
 end)
 
