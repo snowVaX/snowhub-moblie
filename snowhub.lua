@@ -1,5 +1,5 @@
 --[[
-    SNOW HUB - Mobile Edition (Circle Reopen Button + Collapsible Language Switcher [TH/EN, Default TH] + No Auto Cook + Fixed BrandBadge)
+    SNOW HUB - Mobile Edition (Circle Reopen Button + Collapsible Language Switcher [TH/EN, Default TH] + Boosted Click Sound Feedback + No Auto Cook + Fixed BrandBadge)
 ]]
 
 local Workspace = game:GetService("Workspace")
@@ -38,6 +38,106 @@ end
 if not getgenv().ProtectedGui then
     getgenv().ProtectedGui = ResolveGuiParent()
 end
+
+-- ==========================================
+-- CLICK SOUND FEEDBACK (เสียงตอนกด + ตัวดันเสียง)
+-- ==========================================
+local ClickSoundConfig = {
+    Enabled = true,
+    SoundIds = {
+        "rbxassetid://6895079853",
+        "rbxassetid://12221967",
+        "rbxassetid://6042053626"
+    },
+    Volume = 1.4,
+    PlaybackSpeed = 1.05,
+    Cooldown = 0.05
+}
+
+local LastClickSoundTick = 0
+local ActiveClickIndex = 1
+local ClickSoundInstance = nil
+
+local function GetClickSoundParent()
+    local ok, soundSvc = pcall(function()
+        return game:GetService("SoundService")
+    end)
+    if ok and soundSvc then return soundSvc end
+    return getgenv().ProtectedGui
+end
+
+local function EnsureClickSound()
+    if ClickSoundInstance and ClickSoundInstance.Parent then
+        return ClickSoundInstance
+    end
+
+    local ok, s = pcall(function()
+        local sound = Instance.new("Sound")
+        sound.Name = "SnowHubClickSfx"
+        sound.SoundId = ClickSoundConfig.SoundIds[ActiveClickIndex] or "rbxassetid://12221967"
+        sound.Volume = ClickSoundConfig.Volume
+        sound.PlaybackSpeed = ClickSoundConfig.PlaybackSpeed
+        sound.Looped = false
+        sound.Parent = GetClickSoundParent()
+
+        local boost = Instance.new("EqualizerSoundEffect")
+        boost.Name = "SnowClickBoost"
+        boost.LowGain = 2
+        boost.MidGain = 4
+        boost.HighGain = 6
+        boost.Parent = sound
+
+        return sound
+    end)
+
+    if ok and s then
+        ClickSoundInstance = s
+    end
+    return ClickSoundInstance
+end
+
+local function PlayClickSound(customSpeed)
+    if not ClickSoundConfig.Enabled then return end
+    local now = tick()
+    if now - LastClickSoundTick < ClickSoundConfig.Cooldown then return end
+    LastClickSoundTick = now
+
+    local s = EnsureClickSound()
+    if not s then return end
+
+    pcall(function()
+        s.Volume = ClickSoundConfig.Volume
+        s.PlaybackSpeed = customSpeed or ClickSoundConfig.PlaybackSpeed
+        s.TimePosition = 0
+
+        if not s.IsLoaded and ActiveClickIndex < #ClickSoundConfig.SoundIds then
+            ActiveClickIndex += 1
+            s.SoundId = ClickSoundConfig.SoundIds[ActiveClickIndex]
+        end
+
+        s:Play()
+    end)
+end
+
+local function AttachClickSound(guiBtn, customSpeed)
+    if not guiBtn then return end
+    if guiBtn:IsA("GuiButton") then
+        guiBtn.MouseButton1Click:Connect(function()
+            PlayClickSound(customSpeed)
+        end)
+    elseif guiBtn:IsA("GuiObject") then
+        guiBtn.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                PlayClickSound(customSpeed)
+            end
+        end)
+    end
+end
+
+task.spawn(function()
+    task.wait(0.2)
+    EnsureClickSound()
+end)
 
 local CurrentLang = "TH"
 
@@ -1940,6 +2040,7 @@ MinBtn.ZIndex = 7
 MinBtn.Parent = TopBar
 addCorner(MinBtn, 6)
 addStroke(MinBtn, Color3.fromRGB(220, 220, 220), 1, 0.35)
+AttachClickSound(MinBtn, 0.92)
 
 local CloseBtn = Instance.new("TextButton")
 CloseBtn.Size = UDim2.fromOffset(30, 30)
@@ -1954,8 +2055,8 @@ CloseBtn.ZIndex = 7
 CloseBtn.Parent = TopBar
 addCorner(CloseBtn, 6)
 addStroke(CloseBtn, Color3.fromRGB(220, 220, 220), 1, 0.35)
+AttachClickSound(CloseBtn, 0.85)
 
--- ปุ่มวงกลมพับ/เปิดหน้าต่าง
 local DefaultReopenPos = UDim2.new(0, 18, 0.5, -28)
 local ReopenBtn = Instance.new("TextButton")
 ReopenBtn.Name = "ReopenHubButton"
@@ -2080,6 +2181,7 @@ do
 
     ReopenBtn.MouseButton1Click:Connect(function()
         if not movedDuringDrag then
+            PlayClickSound(1.12)
             MainFrame.Visible = true
             ReopenBtn.Visible = false
         end
@@ -2174,6 +2276,7 @@ local function createTab(tabKey, langKey, iconText, order)
     pageLayout.Parent = page
 
     btn.MouseButton1Click:Connect(function()
+        PlayClickSound(1.06)
         setActiveTab(tabKey)
     end)
 
@@ -2303,7 +2406,12 @@ local function createToggle(parent, titleKey, descKey, defaultValue, order, onTo
         if onToggle then onToggle(state) end
     end
 
-    pill.MouseButton1Click:Connect(function() setState(not state) end)
+    pill.MouseButton1Click:Connect(function()
+        local nextState = not state
+        PlayClickSound(nextState and 1.15 or 0.94)
+        setState(nextState)
+    end)
+
     return row, setState, dLabel
 end
 
@@ -2376,8 +2484,9 @@ local function createSlider(parent, titleKey, minVal, maxVal, defaultVal, suffix
     addStroke(knob, Color3.fromRGB(15, 15, 17), 1.5, 0)
 
     local sliding = false
+    local lastStepVal = defaultVal
 
-    local function updateFromX(inputX)
+    local function updateFromX(inputX, playTick)
         local absPos = track.AbsolutePosition.X
         local absSize = math.max(track.AbsoluteSize.X, 1)
         local alpha = math.clamp((inputX - absPos) / absSize, 0, 1)
@@ -2386,19 +2495,24 @@ local function createSlider(parent, titleKey, minVal, maxVal, defaultVal, suffix
         fill.Size = UDim2.new(alpha, 0, 1, 0)
         knob.Position = UDim2.new(alpha, 0, 0.5, 0)
         vLabel.Text = tostring(val) .. (suffix or "")
+
+        if playTick and val ~= lastStepVal then
+            lastStepVal = val
+            PlayClickSound(1.22)
+        end
         if onChange then onChange(val) end
     end
 
     track.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
             sliding = true
-            updateFromX(input.Position.X)
+            updateFromX(input.Position.X, true)
         end
     end)
 
     UserInputService.InputChanged:Connect(function(input)
         if sliding and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-            updateFromX(input.Position.X)
+            updateFromX(input.Position.X, true)
         end
     end)
 
@@ -2607,6 +2721,7 @@ local function createGhostShootCollapsible(parent, order)
         }
 
         itemBtn.MouseButton1Click:Connect(function()
+            PlayClickSound(1.12)
             Settings.GhostShootPriority = opt.Id
             LockedTargetModel = nil
             LockedTargetUntil = 0
@@ -2634,11 +2749,16 @@ local function createGhostShootCollapsible(parent, order)
         if state then ScanWorld() end
     end
 
-    pill.MouseButton1Click:Connect(function() setMainState(not state) end)
+    pill.MouseButton1Click:Connect(function()
+        local nextState = not state
+        PlayClickSound(nextState and 1.15 or 0.94)
+        setMainState(nextState)
+    end)
 
     local expanded = false
     subBtn.MouseButton1Click:Connect(function()
         expanded = not expanded
+        PlayClickSound(expanded and 1.10 or 0.96)
         subPanel.Visible = expanded
         subBtn.Text = expanded and "▴" or "▾"
     end)
@@ -2807,6 +2927,7 @@ local function createAnimalSubMenu(parent, order)
 
         itemBtn.MouseButton1Click:Connect(function()
             local enabled = not (SelectedAnimals[animalKey] == true)
+            PlayClickSound(enabled and 1.15 or 0.94)
             SelectedAnimals[animalKey] = enabled or nil
 
             checkBox.BackgroundColor3 = enabled and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(30, 30, 34)
@@ -2826,12 +2947,12 @@ local function createAnimalSubMenu(parent, order)
     local expanded = false
     triggerBtn.MouseButton1Click:Connect(function()
         expanded = not expanded
+        PlayClickSound(expanded and 1.10 or 0.96)
         subPanel.Visible = expanded
         arrowLbl.Text = expanded and "▴" or "▾"
     end)
 end
 
--- หน้าต่างพับสำหรับเปลี่ยนภาษา (ไทย / อังกฤษ, ค่าเริ่มต้นไทย)
 local function createLanguageCollapsible(parent, order)
     local container = Instance.new("Frame")
     container.Size = UDim2.new(1, 0, 0, 0)
@@ -3005,6 +3126,7 @@ local function createLanguageCollapsible(parent, order)
         }
 
         itemBtn.MouseButton1Click:Connect(function()
+            PlayClickSound(1.14)
             ApplyLanguage(opt.Code)
         end)
     end
@@ -3015,6 +3137,7 @@ local function createLanguageCollapsible(parent, order)
     local expanded = false
     triggerBtn.MouseButton1Click:Connect(function()
         expanded = not expanded
+        PlayClickSound(expanded and 1.10 or 0.96)
         subPanel.Visible = expanded
         arrowLbl.Text = expanded and "▴" or "▾"
     end)
@@ -3114,7 +3237,6 @@ createToggle(VisualCard, "FullbrightTitle", "FullbrightDesc", false, 3, function
     if state then ApplyNightFullbright() else RestoreFullbright() end
 end)
 
--- หมวดหมู่ตั้งค่า: มีเฉพาะเปลี่ยนภาษา (ไทย/อังกฤษ) แบบหน้าต่างพับ
 local LangSettingsCard = createCard(SettingsPage, "LangCard", 1)
 createLanguageCollapsible(LangSettingsCard, 1)
 
@@ -3131,3 +3253,4 @@ setActiveTab("General")
 MainFrame.Visible = true
 ReopenBtn.Visible = false
 KeepMobileTouchControlsHealthy()
+PlayClickSound(1.08)
