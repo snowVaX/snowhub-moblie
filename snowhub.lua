@@ -491,199 +491,73 @@ local MaxStatByHolder = {}
 local HookedSanityObjects = {}
 local LastStatRemoteTick = 0
 
--- แคชของค่าที่เจอ เพื่อบังคับค่าได้ทุกเฟรมโดยไม่ต้องสแกนใหม่ทุกครั้ง
-local SanityValueCache = {}       -- [Int/NumberValue] = ค่าสูงสุด
-local SanityDrainValueCache = {}  -- [Int/NumberValue ที่เป็นอัตราลด] = true
-local SanityAttrCache = {}        -- [Instance] = { [ชื่อ attribute] = ค่าสูงสุด }
-local SanityDrainAttrCache = {}   -- [Instance] = { [ชื่อ attribute] = true }
-
 local function IsSanityName(name)
     if type(name) ~= "string" then return false end
     local lower = name:lower()
-    return lower:find("sanity", 1, true) ~= nil
-        or lower:find("sane", 1, true) ~= nil
-        or lower:find("mental", 1, true) ~= nil
-        or lower:find("สติ", 1, true) ~= nil
+    return lower:find("sanity", 1, true) ~= nil or lower:find("สติ", 1, true) ~= nil
 end
 
--- แยกชนิดชื่อ: stat = ค่าสติจริง, max = ค่าสูงสุด, drain = อัตราลด (ตั้งเป็น 0), ignore = อื่นๆ ห้ามแตะ
-local function ClassifySanityName(name)
-    local lower = tostring(name):lower()
-    if lower:find("max", 1, true) or lower:find("limit", 1, true) then return "max" end
-    if lower:find("drain", 1, true) or lower:find("decay", 1, true) or lower:find("loss", 1, true)
-        or lower:find("lose", 1, true) or lower:find("damage", 1, true) then
-        return "drain"
-    end
-    if lower:find("rate", 1, true) or lower:find("speed", 1, true) or lower:find("mult", 1, true)
-        or lower:find("regen", 1, true) or lower:find("gain", 1, true) or lower:find("recover", 1, true) then
-        return "ignore"
-    end
-    return "stat"
-end
-
-local function GuessMax(current, isInt)
-    current = tonumber(current) or 100
-    if isInt then return math.max(current, 100) end
-    if current > 1 then return math.max(current, 100) end
-    return 1
-end
-
-local function FindSiblingMax(valObj)
-    local parent = valObj.Parent
-    if not parent then return nil end
-    for _, sib in ipairs(parent:GetChildren()) do
-        if sib ~= valObj and (sib:IsA("NumberValue") or sib:IsA("IntValue")) and IsSanityName(sib.Name)
-            and ClassifySanityName(sib.Name) == "max" and tonumber(sib.Value) and sib.Value > 0 then
-            return sib.Value
-        end
-    end
-    return nil
-end
-
-local function RegisterSanityValue(valObj)
+local function LockStatValueObject(valObj)
     if not valObj or not valObj.Parent then return end
-    if not (valObj:IsA("IntValue") or valObj:IsA("NumberValue")) then return end
-    if SanityValueCache[valObj] or SanityDrainValueCache[valObj] then return end
+    if valObj:IsA("IntValue") or valObj:IsA("NumberValue") then
+        local holderKey = "Sanity_" .. tostring(valObj:GetDebugId())
+        local current = tonumber(valObj.Value) or 100
+        local savedMax = MaxStatByHolder[holderKey] or 100
+        if current > savedMax then savedMax = current end
+        if savedMax <= 0 then savedMax = 100 end
+        MaxStatByHolder[holderKey] = savedMax
 
-    local kind = ClassifySanityName(valObj.Name)
-    if kind == "drain" then
-        SanityDrainValueCache[valObj] = true
-        pcall(function() valObj.Value = 0 end)
-        pcall(function()
-            valObj:GetPropertyChangedSignal("Value"):Connect(function()
-                if Settings.NoSanityDrain and valObj.Value ~= 0 then
-                    pcall(function() valObj.Value = 0 end)
-                end
-            end)
-        end)
-    elseif kind == "stat" then
-        local maxv = FindSiblingMax(valObj) or GuessMax(valObj.Value, valObj:IsA("IntValue"))
-        SanityValueCache[valObj] = maxv
-        MaxStatByHolder["Sanity_" .. tostring(valObj:GetDebugId())] = maxv
-        if valObj.Value < maxv then
-            pcall(function() valObj.Value = maxv end)
+        if valObj.Value < savedMax then
+            pcall(function() valObj.Value = savedMax end)
         end
+
         if not HookedSanityObjects[valObj] then
             HookedSanityObjects[valObj] = true
             pcall(function()
                 valObj:GetPropertyChangedSignal("Value"):Connect(function()
-                    if Settings.NoSanityDrain and valObj.Parent then
-                        local m = SanityValueCache[valObj]
-                        if m and tonumber(valObj.Value) and valObj.Value < m then
-                            pcall(function() valObj.Value = m end)
+                    if Settings.NoSanityDrain and valObj and valObj.Parent then
+                        local latestMax = MaxStatByHolder[holderKey] or 100
+                        if tonumber(valObj.Value) and valObj.Value < latestMax then
+                            pcall(function() valObj.Value = latestMax end)
                         end
                     end
                 end)
             end)
         end
+    elseif valObj:IsA("StringValue") then
+        local curStr, maxStr = tostring(valObj.Value):match("^%s*(%d+)%s*/%s*(%d+)%s*$")
+        if curStr and maxStr and tonumber(curStr) < tonumber(maxStr) then
+            pcall(function() valObj.Value = maxStr .. "/" .. maxStr end)
+        end
     end
 end
 
-local function RegisterSanityAttributes(inst)
-    if not inst then return end
+local function LockStatAttributes(instanceObj)
+    if not instanceObj then return end
     pcall(function()
-        local attrs = inst:GetAttributes()
+        local attrs = instanceObj:GetAttributes()
         local maxCandidate = nil
         for attrName, attrVal in pairs(attrs) do
-            if IsSanityName(attrName) and typeof(attrVal) == "number"
-                and ClassifySanityName(attrName) == "max" and attrVal > 0 then
+            if IsSanityName(attrName) and typeof(attrVal) == "number" and attrName:lower():find("max", 1, true) and attrVal > 0 then
                 maxCandidate = attrVal
             end
         end
 
         for attrName, attrVal in pairs(attrs) do
             if IsSanityName(attrName) and typeof(attrVal) == "number" then
-                local kind = ClassifySanityName(attrName)
-                if kind == "drain" then
-                    SanityDrainAttrCache[inst] = SanityDrainAttrCache[inst] or {}
-                    if not SanityDrainAttrCache[inst][attrName] then
-                        SanityDrainAttrCache[inst][attrName] = true
-                        inst:SetAttribute(attrName, 0)
-                        inst:GetAttributeChangedSignal(attrName):Connect(function()
-                            if Settings.NoSanityDrain and inst:GetAttribute(attrName) ~= 0 then
-                                pcall(function() inst:SetAttribute(attrName, 0) end)
-                            end
-                        end)
-                    end
-                elseif kind == "stat" then
-                    SanityAttrCache[inst] = SanityAttrCache[inst] or {}
-                    if not SanityAttrCache[inst][attrName] then
-                        local maxv = maxCandidate or GuessMax(attrVal, attrVal % 1 == 0)
-                        SanityAttrCache[inst][attrName] = maxv
-                        if attrVal < maxv then
-                            inst:SetAttribute(attrName, maxv)
-                        end
-                        inst:GetAttributeChangedSignal(attrName):Connect(function()
-                            if not Settings.NoSanityDrain then return end
-                            local rec = SanityAttrCache[inst]
-                            local m = rec and rec[attrName]
-                            local v = inst:GetAttribute(attrName)
-                            if m and typeof(v) == "number" and v < m then
-                                pcall(function() inst:SetAttribute(attrName, m) end)
-                            end
-                        end)
+                local lower = attrName:lower()
+                if not lower:find("max", 1, true) and not lower:find("rate", 1, true) and not lower:find("drain", 1, true) and not lower:find("regen", 1, true) then
+                    local key = "Sanity_" .. tostring(instanceObj:GetDebugId()) .. "_" .. lower
+                    local targetMax = maxCandidate or MaxStatByHolder[key] or math.max(attrVal, 100)
+                    if attrVal > targetMax then targetMax = attrVal end
+                    MaxStatByHolder[key] = targetMax
+                    if attrVal < targetMax then
+                        instanceObj:SetAttribute(attrName, targetMax)
                     end
                 end
             end
         end
     end)
-end
-
--- บังคับค่าที่แคชไว้ให้เต็มทุกครั้งที่เรียก (เรียกทุกเฟรมได้ เพราะเบา)
-local function EnforceSanityCache()
-    for obj, maxv in pairs(SanityValueCache) do
-        if obj.Parent then
-            local ok, v = pcall(function() return obj.Value end)
-            if ok and tonumber(v) then
-                if v > maxv then
-                    SanityValueCache[obj] = v
-                elseif v < maxv then
-                    pcall(function() obj.Value = maxv end)
-                end
-            end
-        else
-            SanityValueCache[obj] = nil
-        end
-    end
-
-    for obj in pairs(SanityDrainValueCache) do
-        if obj.Parent then
-            pcall(function()
-                if obj.Value ~= 0 then obj.Value = 0 end
-            end)
-        else
-            SanityDrainValueCache[obj] = nil
-        end
-    end
-
-    for inst, attrs in pairs(SanityAttrCache) do
-        if inst.Parent then
-            for name, maxv in pairs(attrs) do
-                local v = inst:GetAttribute(name)
-                if typeof(v) == "number" then
-                    if v > maxv then
-                        attrs[name] = v
-                    elseif v < maxv then
-                        pcall(function() inst:SetAttribute(name, maxv) end)
-                    end
-                end
-            end
-        else
-            SanityAttrCache[inst] = nil
-        end
-    end
-
-    for inst, attrs in pairs(SanityDrainAttrCache) do
-        if inst.Parent then
-            for name in pairs(attrs) do
-                if inst:GetAttribute(name) ~= 0 then
-                    pcall(function() inst:SetAttribute(name, 0) end)
-                end
-            end
-        else
-            SanityDrainAttrCache[inst] = nil
-        end
-    end
 end
 
 local function LockStatGuiBars()
@@ -744,51 +618,43 @@ local function TrySanityRemotes()
 end
 
 local LastSanityApply = 0
-local LastSanityRepScan = 0
+local function ApplyNoSanityDrain()
+    if not Settings.NoSanityDrain then return end
+    local nowApply = tick()
+    if nowApply - LastSanityApply < 0.25 then return end
+    LastSanityApply = nowApply
 
-local function ScanSanityTargets(scanReplicated)
-    local function scanRoot(rootObj)
-        if not rootObj then return end
-        RegisterSanityAttributes(rootObj)
-        for _, desc in ipairs(rootObj:GetDescendants()) do
+    if LocalPlayer then
+        LockStatAttributes(LocalPlayer)
+        for _, desc in ipairs(LocalPlayer:GetDescendants()) do
             if IsSanityName(desc.Name) then
-                if desc:IsA("IntValue") or desc:IsA("NumberValue") then
-                    RegisterSanityValue(desc)
-                elseif desc:IsA("StringValue") then
-                    local curStr, maxStr = tostring(desc.Value):match("^%s*(%d+)%s*/%s*(%d+)%s*$")
-                    if curStr and maxStr and tonumber(curStr) < tonumber(maxStr) then
-                        pcall(function() desc.Value = maxStr .. "/" .. maxStr end)
-                    end
-                end
-                RegisterSanityAttributes(desc)
-            elseif desc:IsA("Humanoid") then
-                RegisterSanityAttributes(desc)
+                LockStatValueObject(desc)
+                LockStatAttributes(desc)
             end
         end
     end
 
-    scanRoot(LocalPlayer)
-    scanRoot(LocalPlayer and LocalPlayer.Character)
-    if scanReplicated and ReplicatedStorage then
-        pcall(function() scanRoot(ReplicatedStorage) end)
+    local char = LocalPlayer and LocalPlayer.Character
+    if char then
+        LockStatAttributes(char)
+        for _, desc in ipairs(char:GetDescendants()) do
+            if IsSanityName(desc.Name) then
+                LockStatValueObject(desc)
+                LockStatAttributes(desc)
+            end
+        end
     end
-end
 
-local function ApplyNoSanityDrain()
-    if not Settings.NoSanityDrain then return end
+    if ReplicatedStorage then
+        pcall(function()
+            for _, desc in ipairs(ReplicatedStorage:GetDescendants()) do
+                if IsSanityName(desc.Name) and (desc:IsA("IntValue") or desc:IsA("NumberValue") or desc:IsA("StringValue")) then
+                    LockStatValueObject(desc)
+                end
+            end
+        end)
+    end
 
-    -- บังคับค่าทุกครั้งที่ถูกเรียก (ทุกเฟรม)
-    EnforceSanityCache()
-
-    local nowApply = tick()
-    if nowApply - LastSanityApply < 0.5 then return end
-    LastSanityApply = nowApply
-
-    local scanRep = (nowApply - LastSanityRepScan) >= 2
-    if scanRep then LastSanityRepScan = nowApply end
-
-    pcall(ScanSanityTargets, scanRep)
-    EnforceSanityCache()
     LockStatGuiBars()
     TrySanityRemotes()
 end
@@ -2082,73 +1948,6 @@ AvatarImg.ZIndex = 7
 AvatarImg.Parent = ProfileFrame
 addCorner(AvatarImg, 16)
 addStroke(AvatarImg, Color3.fromRGB(255, 255, 255), 1, 0.2)
-
--- รูปพื้นหลัง: ID ที่อัปโหลดเป็น Decal ใส่ใน ImageLabel ตรงๆ มักไม่ขึ้น
--- สคริปต์จะดึง "ID รูปจริง" ออกมาจาก Decal ก่อน แล้วค่อยลอง ID ตรงๆ เป็นตัวสำรอง
-local BackgroundDecalIds = {
-    93412740408295,
-    127233414375769,
-    140211907136680
-}
-
-local function ResolveDecalTexture(assetId)
-    local texture = nil
-    pcall(function()
-        local objects = game:GetObjects("rbxassetid://" .. tostring(assetId))
-        local obj = objects and objects[1]
-        if obj then
-            pcall(function() texture = obj.Texture end)
-            if not texture or texture == "" then
-                pcall(function()
-                    local d = obj:FindFirstChildWhichIsA("Decal", true) or obj:FindFirstChildWhichIsA("Texture", true)
-                    if d then texture = d.Texture end
-                end)
-            end
-            if not texture or texture == "" then
-                pcall(function() texture = obj.Image end)
-            end
-            pcall(function() obj:Destroy() end)
-        end
-    end)
-    if type(texture) == "string" and texture ~= "" then
-        return texture
-    end
-    return nil
-end
-
-local function WaitImageLoaded(imageLabel, timeout)
-    local t0 = tick()
-    while imageLabel and imageLabel.Parent and tick() - t0 < timeout do
-        local ok, loaded = pcall(function() return imageLabel.IsLoaded end)
-        if ok and loaded then
-            return true
-        end
-        task.wait(0.1)
-    end
-    return false
-end
-
-task.spawn(function()
-    local candidates = {}
-    for _, id in ipairs(BackgroundDecalIds) do
-        local tex = ResolveDecalTexture(id)
-        if tex then
-            table.insert(candidates, tex)
-        end
-    end
-    for _, id in ipairs(BackgroundDecalIds) do
-        table.insert(candidates, "rbxassetid://" .. tostring(id))
-    end
-
-    for _, candidate in ipairs(candidates) do
-        if not (BgImage and BgImage.Parent) then return end
-        BgImage.Image = candidate
-        BgImage.Visible = Settings.ShowAnimeBg
-        if WaitImageLoaded(BgImage, 4) then
-            return
-        end
-    end
-end)
 
 if LocalPlayer then
     task.spawn(function()
