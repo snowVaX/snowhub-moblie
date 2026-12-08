@@ -1,5 +1,5 @@
 --[[
-    SNOW HUB - Mobile Edition (Touch Safe + Auto Shoot Under Auto Mine + Ghost/Zombie & Selected ESP Animal + FOV Optional Filter + Default Range 65 + Default FOV 40px)
+    SNOW HUB - Mobile Edition (Anime Background 138170478754112 + Touch Safe + Auto Shoot Under Auto Mine + Ghost/Zombie & Selected ESP Animal + FOV Optional Filter + Default Range 65 + Default FOV 40px)
 ]]
 
 if not getgenv().ProtectedGui then
@@ -1374,7 +1374,7 @@ MainFrame.Size = UDim2.fromOffset(620, 415)
 MainFrame.AnchorPoint = Vector2.new(0.5, 0.5)
 MainFrame.Position = UDim2.fromScale(0.5, 0.5)
 MainFrame.BackgroundColor3 = Color3.fromRGB(12, 12, 13)
-MainFrame.BackgroundTransparency = 0.08
+MainFrame.BackgroundTransparency = 0.12
 MainFrame.BorderSizePixel = 0
 MainFrame.ClipsDescendants = true
 MainFrame.Active = true
@@ -1382,6 +1382,30 @@ MainFrame.ZIndex = 2
 MainFrame.Parent = ScreenGui
 addCorner(MainFrame, 12)
 addStroke(MainFrame, Color3.fromRGB(245, 245, 245), 1.8, 0.05)
+
+-- พื้นหลังอนิเมะด้านในหน้าต่างเมนู
+local BgImage = Instance.new("ImageLabel")
+BgImage.Name = "SnowAnimeBg"
+BgImage.Size = UDim2.fromScale(1, 1)
+BgImage.Position = UDim2.fromScale(0, 0)
+BgImage.BackgroundColor3 = Color3.fromRGB(14, 10, 12)
+BgImage.BackgroundTransparency = 0.2
+BgImage.BorderSizePixel = 0
+BgImage.ScaleType = Enum.ScaleType.Crop
+BgImage.ImageTransparency = 0.18
+BgImage.Image = "rbxassetid://138170478754112"
+BgImage.ZIndex = 2
+BgImage.Parent = MainFrame
+
+local BgTint = Instance.new("Frame")
+BgTint.Name = "SnowAnimeTint"
+BgTint.Size = UDim2.fromScale(1, 1)
+BgTint.Position = UDim2.fromScale(0, 0)
+BgTint.BackgroundColor3 = Color3.fromRGB(10, 10, 12)
+BgTint.BackgroundTransparency = 0.35
+BgTint.BorderSizePixel = 0
+BgTint.ZIndex = 2
+BgTint.Parent = MainFrame
 
 local UIScaleObj = Instance.new("UIScale")
 UIScaleObj.Parent = MainFrame
@@ -1409,7 +1433,7 @@ Sidebar.Name = "Sidebar"
 Sidebar.Size = UDim2.new(0, SidebarWidth, 1, 0)
 Sidebar.Position = UDim2.new(0, 0, 0, 0)
 Sidebar.BackgroundColor3 = Color3.fromRGB(15, 15, 16)
-Sidebar.BackgroundTransparency = 0.25
+Sidebar.BackgroundTransparency = 0.48
 Sidebar.BorderSizePixel = 0
 Sidebar.ZIndex = 3
 Sidebar.Parent = MainFrame
@@ -1436,6 +1460,7 @@ local BrandBadge = Instance.new("Frame")
 BrandBadge.Size = UDim2.fromOffset(32, 32)
 BrandBadge.Position = UDim2.new(0, 2, 0.5, -16)
 BrandBadge.BackgroundColor3 = Color3.fromRGB(24, 24, 26)
+BrandBadge.BackgroundTransparency = 0.25
 BrandBadge.ZIndex = 4
 BrandBadge.Parent = BrandFrame
 addCorner(BrandBadge, 8)
@@ -1467,6 +1492,7 @@ local SearchBoxFrame = Instance.new("Frame")
 SearchBoxFrame.Size = UDim2.new(1, -20, 0, 30)
 SearchBoxFrame.Position = UDim2.new(0, 10, 0, 56)
 SearchBoxFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 22)
+SearchBoxFrame.BackgroundTransparency = 0.35
 SearchBoxFrame.ZIndex = 4
 SearchBoxFrame.Parent = Sidebar
 addCorner(SearchBoxFrame, 7)
@@ -1503,6 +1529,7 @@ local ProfileFrame = Instance.new("Frame")
 ProfileFrame.Size = UDim2.new(1, -16, 0, 48)
 ProfileFrame.Position = UDim2.new(0, 8, 1, -56)
 ProfileFrame.BackgroundColor3 = Color3.fromRGB(18, 18, 20)
+ProfileFrame.BackgroundTransparency = 0.35
 ProfileFrame.ZIndex = 4
 ProfileFrame.Parent = Sidebar
 addCorner(ProfileFrame, 8)
@@ -1585,6 +1612,7 @@ local MinBtn = Instance.new("TextButton")
 MinBtn.Size = UDim2.fromOffset(30, 30)
 MinBtn.Position = UDim2.new(1, -72, 0.5, -15)
 MinBtn.BackgroundColor3 = Color3.fromRGB(22, 22, 24)
+MinBtn.BackgroundTransparency = 0.25
 MinBtn.Text = "—"
 MinBtn.TextColor3 = Color3.fromRGB(240, 240, 240)
 MinBtn.Font = Enum.Font.GothamBold
@@ -1598,6 +1626,7 @@ local CloseBtn = Instance.new("TextButton")
 CloseBtn.Size = UDim2.fromOffset(30, 30)
 CloseBtn.Position = UDim2.new(1, -36, 0.5, -15)
 CloseBtn.BackgroundColor3 = Color3.fromRGB(22, 22, 24)
+CloseBtn.BackgroundTransparency = 0.25
 CloseBtn.Text = "✕"
 CloseBtn.TextColor3 = Color3.fromRGB(240, 240, 240)
 CloseBtn.Font = Enum.Font.GothamBold
@@ -1800,7 +1829,7 @@ local function createTab(name, iconText, order)
         for tabName, p in pairs(Pages) do
             local active = (tabName == name)
             p.Visible = active
-            NavButtons[tabName].Button.BackgroundTransparency = active and 0.15 or 1
+            NavButtons[tabName].Button.BackgroundTransparency = active and 0.25 or 1
             NavButtons[tabName].Stroke.Transparency = active and 0.35 or 1
             NavButtons[tabName].Indicator.BackgroundTransparency = active and 0 or 1
             NavButtons[tabName].Label.TextColor3 = active and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(185, 185, 190)
@@ -1826,7 +1855,7 @@ local function createCard(parent, title, order)
     card.AutomaticSize = Enum.AutomaticSize.Y
     card.LayoutOrder = order
     card.BackgroundColor3 = Color3.fromRGB(17, 17, 19)
-    card.BackgroundTransparency = 0.12
+    card.BackgroundTransparency = 0.42
     card.ZIndex = 5
     card.Parent = parent
     addCorner(card, 9)
@@ -1864,7 +1893,7 @@ local function createToggle(parent, title, desc, defaultValue, order, onToggle)
     row.Size = UDim2.new(1, 0, 0, 44)
     row.LayoutOrder = order
     row.BackgroundColor3 = Color3.fromRGB(23, 23, 26)
-    row.BackgroundTransparency = 0.08
+    row.BackgroundTransparency = 0.36
     row.ZIndex = 6
     row.Parent = parent
     addCorner(row, 7)
@@ -1933,7 +1962,7 @@ local function createSlider(parent, title, minVal, maxVal, defaultVal, suffix, o
     row.Size = UDim2.new(1, 0, 0, 56)
     row.LayoutOrder = order
     row.BackgroundColor3 = Color3.fromRGB(23, 23, 26)
-    row.BackgroundTransparency = 0.08
+    row.BackgroundTransparency = 0.36
     row.ZIndex = 6
     row.Parent = parent
     addCorner(row, 7)
@@ -2046,7 +2075,7 @@ local function createAutoShootSubMenu(parent, order)
     mainRow.Size = UDim2.new(1, 0, 0, 44)
     mainRow.LayoutOrder = 1
     mainRow.BackgroundColor3 = Color3.fromRGB(23, 23, 26)
-    mainRow.BackgroundTransparency = 0.08
+    mainRow.BackgroundTransparency = 0.36
     mainRow.ZIndex = 6
     mainRow.Parent = container
     addCorner(mainRow, 7)
@@ -2117,7 +2146,7 @@ local function createAutoShootSubMenu(parent, order)
     subPanel.AutomaticSize = Enum.AutomaticSize.Y
     subPanel.LayoutOrder = 2
     subPanel.BackgroundColor3 = Color3.fromRGB(14, 14, 16)
-    subPanel.BackgroundTransparency = 0.08
+    subPanel.BackgroundTransparency = 0.42
     subPanel.Visible = false
     subPanel.ZIndex = 6
     subPanel.Parent = container
@@ -2191,7 +2220,7 @@ local function createAnimalSubMenu(parent, order)
     triggerBtn.Size = UDim2.new(1, 0, 0, 44)
     triggerBtn.LayoutOrder = 1
     triggerBtn.BackgroundColor3 = Color3.fromRGB(23, 23, 26)
-    triggerBtn.BackgroundTransparency = 0.08
+    triggerBtn.BackgroundTransparency = 0.36
     triggerBtn.Text = ""
     triggerBtn.AutoButtonColor = false
     triggerBtn.ZIndex = 6
@@ -2240,7 +2269,7 @@ local function createAnimalSubMenu(parent, order)
     subPanel.AutomaticSize = Enum.AutomaticSize.Y
     subPanel.LayoutOrder = 2
     subPanel.BackgroundColor3 = Color3.fromRGB(14, 14, 16)
-    subPanel.BackgroundTransparency = 0.08
+    subPanel.BackgroundTransparency = 0.42
     subPanel.Visible = false
     subPanel.ZIndex = 6
     subPanel.Parent = container
@@ -2274,6 +2303,7 @@ local function createAnimalSubMenu(parent, order)
         itemBtn.Size = UDim2.new(1, 0, 0, 34)
         itemBtn.LayoutOrder = idx
         itemBtn.BackgroundColor3 = Color3.fromRGB(22, 22, 25)
+        itemBtn.BackgroundTransparency = 0.32
         itemBtn.Text = ""
         itemBtn.AutoButtonColor = false
         itemBtn.ZIndex = 7
