@@ -1,18 +1,11 @@
 --[[
-    SNOW HUB - Mobile Edition (Touch Controls Protected + Auto Shoot Zombie & Ghost + Auto Shoot Selected ESP Animal + Smooth Cached Machete Auto Chop Tree + Smooth Auto Mine Rock + Mobile Auto Reload + Treasure ESP + Stronger No Sanity Drain + No Fog + Fullbright)
-    UI Style: Custom White-Bordered Monochrome Hub
+    SNOW HUB - Mobile Edition (Fixed Auto Lock + Mobile Auto Reload + Touch Controls Protected + Smooth Chop/Mine + ESP + No Sanity + No Fog + Fullbright)
 ]]
 
--- ==========================================
--- 1. SAFE UI PROTECTION
--- ==========================================
 if not getgenv().ProtectedGui then
     getgenv().ProtectedGui = (gethui and gethui()) or game:GetService("CoreGui")
 end
 
--- ==========================================
--- 2. SERVICES & REGISTRY
--- ==========================================
 local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -77,199 +70,57 @@ local AnimalDisplayOrder = {
 }
 
 local GhostKeywords = {
-    "ghost",
-    "spirit",
-    "wraith",
-    "phantom",
-    "specter",
-    "apparition",
-    "poltergeist",
-    "banshee",
-    "revenant",
-    "nightspirit",
-    "nightghost",
-    "วิญญาณ",
-    "วิญญาน",
-    "ผี",
-    "พราย"
+    "ghost", "spirit", "wraith", "phantom", "specter", "apparition",
+    "poltergeist", "banshee", "revenant", "nightspirit", "nightghost",
+    "วิญญาณ", "วิญญาน", "ผี", "พราย"
 }
 
 local ZombieKeywords = {
-    "zombie",
-    "undead",
-    "walker",
-    "infected",
-    "ghoul",
-    "corpse",
-    "ซอมบี้",
-    "ซอมบี"
+    "zombie", "undead", "walker", "infected", "ghoul", "corpse",
+    "ซอมบี้", "ซอมบี"
 }
 
 local TreasureKeywords = {
-    "treasure",
-    "chest",
-    "crate",
-    "loot",
-    "relic",
-    "artifact",
-    "gold",
-    "coin",
-    "gem",
-    "diamond",
-    "emerald",
-    "ruby",
-    "cash",
-    "money",
-    "supply",
-    "drop",
-    "สมบัติ",
-    "หีบ",
-    "กล่องสมบัติ",
-    "ของมีค่า",
-    "ทอง",
-    "เพชร"
+    "treasure", "chest", "crate", "loot", "relic", "artifact", "gold",
+    "coin", "gem", "diamond", "emerald", "ruby", "cash", "money",
+    "supply", "drop", "สมบัติ", "หีบ", "กล่องสมบัติ", "ของมีค่า", "ทอง", "เพชร"
 }
 
 local TreeKeywords = {
-    "tree",
-    "trunk",
-    "log",
-    "wood",
-    "timber",
-    "pine",
-    "oak",
-    "birch",
-    "spruce",
-    "palm",
-    "ต้นไม้",
-    "ท่อนไม้",
-    "ไม้"
+    "tree", "trunk", "log", "wood", "timber", "pine", "oak", "birch",
+    "spruce", "palm", "ต้นไม้", "ท่อนไม้", "ไม้"
 }
 
 local RockKeywords = {
-    "rock",
-    "stone",
-    "boulder",
-    "ore",
-    "mineral",
-    "crystal",
-    "coal",
-    "iron",
-    "copper",
-    "หิน",
-    "ก้อนหิน",
-    "แร่"
+    "rock", "stone", "boulder", "ore", "mineral", "crystal", "coal",
+    "iron", "copper", "หิน", "ก้อนหิน", "แร่"
 }
 
-local MacheteKeywords = {
-    "machete",
-    "cleaver",
-    "bushknife",
-    "มีดพร้า",
-    "พร้า"
-}
-
-local PickaxeKeywords = {
-    "pickaxe",
-    "pick",
-    "mine",
-    "mining",
-    "ที่ขุด",
-    "พลั่วขุด"
-}
+local MacheteKeywords = {"machete", "cleaver", "bushknife", "มีดพร้า", "พร้า"}
+local PickaxeKeywords = {"pickaxe", "pick", "mine", "mining", "ที่ขุด", "พลั่วขุด"}
 
 local EnvironmentExcludeKeywords = {
-    "bush",
-    "shrub",
-    "foliage",
-    "leaf",
-    "leaves",
-    "branch",
-    "twig",
-    "tree",
-    "trunk",
-    "grass",
-    "plant",
-    "fern",
-    "vine",
-    "moss",
-    "flower",
-    "weed",
-    "rock",
-    "stone",
-    "boulder",
-    "cliff",
-    "terrain",
-    "ground",
-    "floor",
-    "wall",
-    "roof",
-    "พุ่ม",
-    "ใบไม้",
-    "กิ่งไม้",
-    "ต้นไม้",
-    "หญ้า",
-    "หิน",
-    "พื้น"
+    "bush", "shrub", "foliage", "leaf", "leaves", "branch", "twig", "tree",
+    "trunk", "grass", "plant", "fern", "vine", "moss", "flower", "weed",
+    "rock", "stone", "boulder", "cliff", "terrain", "ground", "floor",
+    "wall", "roof", "พุ่ม", "ใบไม้", "กิ่งไม้", "ต้นไม้", "หญ้า", "หิน", "พื้น"
 }
 
 local RedDotExcludeKeywords = {
-    "eye",
-    "eyes",
-    "orb",
-    "dot",
-    "glow",
-    "core",
-    "light",
-    "pointlight",
-    "spotlight",
-    "spark",
-    "wisp",
-    "flare",
-    "flame",
-    "ember",
-    "pupil",
-    "iris",
-    "ตา",
-    "จุด",
-    "แสง"
+    "eye", "eyes", "orb", "dot", "glow", "core", "light", "pointlight",
+    "spotlight", "spark", "wisp", "flare", "flame", "ember", "pupil",
+    "iris", "ตา", "จุด", "แสง"
 }
 
 local MeleeExcludeKeywords = {
-    "knife",
-    "blade",
-    "dagger",
-    "sword",
-    "axe",
-    "hatchet",
-    "bat",
-    "club",
-    "hammer",
-    "spear",
-    "crowbar",
-    "melee",
-    "fist",
-    "มีด",
-    "ดาบ",
-    "ขวาน",
-    "พลั่ว",
-    "ไม้"
+    "knife", "blade", "dagger", "sword", "axe", "hatchet", "bat", "club",
+    "hammer", "spear", "crowbar", "melee", "fist", "มีด", "ดาบ", "ขวาน",
+    "พลั่ว", "ไม้"
 }
 
 local GunIncludeKeywords = {
-    "gun",
-    "rifle",
-    "pistol",
-    "shotgun",
-    "revolver",
-    "smg",
-    "sniper",
-    "carbine",
-    "blaster",
-    "musket",
-    "firearm",
-    "ammo",
-    "ปืน"
+    "gun", "rifle", "pistol", "shotgun", "revolver", "smg", "sniper",
+    "carbine", "blaster", "musket", "firearm", "ammo", "ปืน"
 }
 
 local GhostColor = Color3.fromRGB(255, 65, 65)
@@ -284,9 +135,9 @@ local Settings = {
     AutoShoot = false,
     AutoShootAnimal = false,
     AutoReload = false,
-    ShootRange = 120,
+    ShootRange = 140,
     ShowFOV = false,
-    FOVRadius = 140,
+    FOVRadius = 150,
     ESP_SpawnHouse = false,
     ESP_Ghost = false,
     ESP_Treasure = false,
@@ -310,7 +161,18 @@ local CachedTrees = {}
 local CachedRocks = {}
 local GatherCacheReady = false
 
--- รักษาปุ่มควบคุมบนมือถือให้แสดงและกดใช้งานได้ตามปกติเสมอ
+-- ==========================================
+-- MOBILE TOUCH CONTROLS PROTECTION
+-- ==========================================
+local function IsCustomHubGui(obj)
+    if not obj then return false end
+    if obj.Name == "SnowHubWhiteBorderGui" or obj.Name == "ReopenHubButton" then
+        return true
+    end
+    local anc = obj:FindFirstAncestor("SnowHubWhiteBorderGui")
+    return anc ~= nil
+end
+
 local function KeepMobileTouchControlsHealthy()
     local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
     if not playerGui then return end
@@ -322,16 +184,24 @@ local function KeepMobileTouchControlsHealthy()
                 if not touchGui.Enabled then
                     touchGui.Enabled = true
                 end
-                if touchGui.DisplayOrder < 20 then
-                    touchGui.DisplayOrder = 20
+                if touchGui.DisplayOrder < 25 then
+                    touchGui.DisplayOrder = 25
                 end
                 for _, desc in ipairs(touchGui:GetDescendants()) do
                     if desc:IsA("GuiObject") and not desc.Visible then
                         local n = desc.Name:lower()
-                        if n:find("jump") or n:find("thumbstick") or n:find("move") or n:find("control") or n:find("button") then
+                        if n:find("jump") or n:find("thumbstick") or n:find("move") or n:find("control") or n:find("button") or n:find("dynamic") then
                             desc.Visible = true
                         end
                     end
+                end
+            end
+        end
+
+        for _, gui in ipairs(playerGui:GetChildren()) do
+            if gui:IsA("ScreenGui") and not IsCustomHubGui(gui) and gui.Name ~= "SnowHighlight" and gui.Name ~= "SnowTag" then
+                if not gui.Enabled then
+                    gui.Enabled = true
                 end
             end
         end
@@ -349,7 +219,7 @@ if TouchGuiPlayerGui then
 end
 
 -- ==========================================
--- SANITY LOCK SYSTEM (STRONG & REAL-TIME)
+-- SANITY LOCK SYSTEM
 -- ==========================================
 local MaxStatByHolder = {}
 local HookedSanityObjects = {}
@@ -358,8 +228,7 @@ local LastStatRemoteTick = 0
 local function IsSanityName(name)
     if type(name) ~= "string" then return false end
     local lower = name:lower()
-    return lower:find("sanity", 1, true) ~= nil
-        or lower:find("สติ", 1, true) ~= nil
+    return lower:find("sanity", 1, true) ~= nil or lower:find("สติ", 1, true) ~= nil
 end
 
 local function LockStatValueObject(valObj)
@@ -368,18 +237,12 @@ local function LockStatValueObject(valObj)
         local holderKey = "Sanity_" .. tostring(valObj:GetDebugId())
         local current = tonumber(valObj.Value) or 100
         local savedMax = MaxStatByHolder[holderKey] or 100
-        if current > savedMax then
-            savedMax = current
-        end
-        if savedMax <= 0 then
-            savedMax = 100
-        end
+        if current > savedMax then savedMax = current end
+        if savedMax <= 0 then savedMax = 100 end
         MaxStatByHolder[holderKey] = savedMax
 
         if valObj.Value < savedMax then
-            pcall(function()
-                valObj.Value = savedMax
-            end)
+            pcall(function() valObj.Value = savedMax end)
         end
 
         if not HookedSanityObjects[valObj] then
@@ -389,9 +252,7 @@ local function LockStatValueObject(valObj)
                     if Settings.NoSanityDrain and valObj and valObj.Parent then
                         local latestMax = MaxStatByHolder[holderKey] or 100
                         if tonumber(valObj.Value) and valObj.Value < latestMax then
-                            pcall(function()
-                                valObj.Value = latestMax
-                            end)
+                            pcall(function() valObj.Value = latestMax end)
                         end
                     end
                 end)
@@ -399,12 +260,8 @@ local function LockStatValueObject(valObj)
         end
     elseif valObj:IsA("StringValue") then
         local curStr, maxStr = tostring(valObj.Value):match("^%s*(%d+)%s*/%s*(%d+)%s*$")
-        if curStr and maxStr then
-            if tonumber(curStr) < tonumber(maxStr) then
-                pcall(function()
-                    valObj.Value = maxStr .. "/" .. maxStr
-                end)
-            end
+        if curStr and maxStr and tonumber(curStr) < tonumber(maxStr) then
+            pcall(function() valObj.Value = maxStr .. "/" .. maxStr end)
         end
     end
 end
@@ -415,10 +272,8 @@ local function LockStatAttributes(instanceObj)
         local attrs = instanceObj:GetAttributes()
         local maxCandidate = nil
         for attrName, attrVal in pairs(attrs) do
-            if IsSanityName(attrName) and typeof(attrVal) == "number" then
-                if attrName:lower():find("max", 1, true) and attrVal > 0 then
-                    maxCandidate = attrVal
-                end
+            if IsSanityName(attrName) and typeof(attrVal) == "number" and attrName:lower():find("max", 1, true) and attrVal > 0 then
+                maxCandidate = attrVal
             end
         end
 
@@ -428,9 +283,7 @@ local function LockStatAttributes(instanceObj)
                 if not lower:find("max", 1, true) and not lower:find("rate", 1, true) and not lower:find("drain", 1, true) and not lower:find("regen", 1, true) then
                     local key = "Sanity_" .. tostring(instanceObj:GetDebugId()) .. "_" .. lower
                     local targetMax = maxCandidate or MaxStatByHolder[key] or math.max(attrVal, 100)
-                    if attrVal > targetMax then
-                        targetMax = attrVal
-                    end
+                    if attrVal > targetMax then targetMax = attrVal end
                     MaxStatByHolder[key] = targetMax
                     if attrVal < targetMax then
                         instanceObj:SetAttribute(attrName, targetMax)
@@ -449,15 +302,14 @@ local function LockStatGuiBars()
         for _, obj in ipairs(playerGui:GetDescendants()) do
             if IsSanityName(obj.Name)
                 and not obj:FindFirstAncestor("TouchGui")
-                and not obj:FindFirstAncestor("TouchControlGui") then
+                and not obj:FindFirstAncestor("TouchControlGui")
+                and not IsCustomHubGui(obj) then
                 if obj:IsA("GuiObject") then
                     local key = "Sanity_bar_" .. tostring(obj:GetDebugId())
                     local curScale = obj.Size.X.Scale
                     if curScale > 0 and curScale < 1 then
                         local maxScale = MaxStatByHolder[key] or 1
-                        if curScale > maxScale then
-                            maxScale = curScale
-                        end
+                        if curScale > maxScale then maxScale = curScale end
                         MaxStatByHolder[key] = maxScale
                         if curScale < maxScale then
                             obj.Size = UDim2.new(maxScale, obj.Size.X.Offset, obj.Size.Y.Scale, obj.Size.Y.Offset)
@@ -466,10 +318,8 @@ local function LockStatGuiBars()
                 end
                 if obj:IsA("TextLabel") or obj:IsA("TextButton") then
                     local prefix, curStr, maxStr, suffix = tostring(obj.Text or ""):match("^(.-)(%d+)%s*/%s*(%d+)(.-)$")
-                    if curStr and maxStr then
-                        if tonumber(curStr) < tonumber(maxStr) then
-                            obj.Text = prefix .. maxStr .. "/" .. maxStr .. suffix
-                        end
+                    if curStr and maxStr and tonumber(curStr) < tonumber(maxStr) then
+                        obj.Text = prefix .. maxStr .. "/" .. maxStr .. suffix
                     end
                 end
             end
@@ -482,8 +332,7 @@ local function TrySanityRemotes()
     if now - LastStatRemoteTick < 0.45 then return end
     LastStatRemoteTick = now
 
-    local searchRoots = {LocalPlayer.Character, LocalPlayer, ReplicatedStorage}
-    for _, rootObj in ipairs(searchRoots) do
+    for _, rootObj in ipairs({LocalPlayer.Character, LocalPlayer, ReplicatedStorage}) do
         if rootObj then
             pcall(function()
                 for _, desc in ipairs(rootObj:GetDescendants()) do
@@ -599,20 +448,14 @@ end
 
 local function ApplyNoFog()
     pcall(function()
-        if Lighting.FogStart < 100000 then
-            Lighting.FogStart = 100000
-        end
-        if Lighting.FogEnd < 100000 then
-            Lighting.FogEnd = 100000
-        end
+        if Lighting.FogStart < 100000 then Lighting.FogStart = 100000 end
+        if Lighting.FogEnd < 100000 then Lighting.FogEnd = 100000 end
 
         for _, obj in ipairs(Lighting:GetDescendants()) do
             if obj:IsA("Atmosphere") then
                 cleanAtmosphere(obj)
             elseif obj:IsA("DepthOfFieldEffect") then
-                if SavedDOF[obj] == nil then
-                    SavedDOF[obj] = obj.Enabled
-                end
+                if SavedDOF[obj] == nil then SavedDOF[obj] = obj.Enabled end
                 if obj.Enabled then obj.Enabled = false end
             end
         end
@@ -621,9 +464,7 @@ local function ApplyNoFog()
         if cam then
             for _, obj in ipairs(cam:GetDescendants()) do
                 if obj:IsA("DepthOfFieldEffect") then
-                    if SavedDOF[obj] == nil then
-                        SavedDOF[obj] = obj.Enabled
-                    end
+                    if SavedDOF[obj] == nil then SavedDOF[obj] = obj.Enabled end
                     if obj.Enabled then obj.Enabled = false end
                 end
             end
@@ -635,10 +476,7 @@ local function ApplyNoFog()
             elseif isFogNamed(obj.Name) then
                 if obj:IsA("ParticleEmitter") or obj:IsA("Smoke") or obj:IsA("Beam") then
                     if SavedFogObjects[obj] == nil then
-                        SavedFogObjects[obj] = {
-                            Kind = "Effect",
-                            Enabled = obj.Enabled
-                        }
+                        SavedFogObjects[obj] = { Kind = "Effect", Enabled = obj.Enabled }
                     end
                     if obj.Enabled then obj.Enabled = false end
                 elseif obj:IsA("BasePart") then
@@ -676,9 +514,7 @@ local function RestoreFog()
         end
 
         for dof, wasEnabled in pairs(SavedDOF) do
-            if dof and dof.Parent then
-                dof.Enabled = wasEnabled
-            end
+            if dof and dof.Parent then dof.Enabled = wasEnabled end
         end
 
         for obj, data in pairs(SavedFogObjects) do
@@ -705,9 +541,7 @@ end)
 
 Lighting:GetPropertyChangedSignal("FogStart"):Connect(function()
     if Settings.NoFog and Lighting.FogStart < 100000 then
-        pcall(function()
-            Lighting.FogStart = 100000
-        end)
+        pcall(function() Lighting.FogStart = 100000 end)
     end
 end)
 
@@ -758,31 +592,21 @@ end)
 task.spawn(function()
     while task.wait(0.25) do
         KeepMobileTouchControlsHealthy()
-        if Settings.NoFog then
-            ApplyNoFog()
-        end
-        if Settings.NoSanityDrain then
-            ApplyNoSanityDrain()
-        end
+        if Settings.NoFog then ApplyNoFog() end
+        if Settings.NoSanityDrain then ApplyNoSanityDrain() end
     end
 end)
 
 LocalPlayer.CharacterAdded:Connect(function()
     task.wait(1.0)
     KeepMobileTouchControlsHealthy()
-    if Settings.Fullbright then
-        ApplyNightFullbright()
-    end
-    if Settings.NoFog then
-        ApplyNoFog()
-    end
-    if Settings.NoSanityDrain then
-        ApplyNoSanityDrain()
-    end
+    if Settings.Fullbright then ApplyNightFullbright() end
+    if Settings.NoFog then ApplyNoFog() end
+    if Settings.NoSanityDrain then ApplyNoSanityDrain() end
 end)
 
 -- ==========================================
--- 3. GHOST, ZOMBIE, ANIMAL, TREASURE, TREE & ROCK HELPERS
+-- 3. ENTITY & WORLD HELPERS
 -- ==========================================
 local function MatchAnimalKey(objName)
     for _, animalKey in ipairs(AnimalDisplayOrder) do
@@ -800,56 +624,42 @@ end
 
 local function IsGhostName(objName)
     for _, kw in ipairs(GhostKeywords) do
-        if objName:find(kw:lower(), 1, true) then
-            return true
-        end
+        if objName:find(kw:lower(), 1, true) then return true end
     end
     return false
 end
 
 local function IsZombieName(objName)
     for _, kw in ipairs(ZombieKeywords) do
-        if objName:find(kw:lower(), 1, true) then
-            return true
-        end
+        if objName:find(kw:lower(), 1, true) then return true end
     end
     return false
 end
 
 local function IsTreasureName(objName)
     for _, kw in ipairs(TreasureKeywords) do
-        if objName:find(kw:lower(), 1, true) then
-            return true
-        end
+        if objName:find(kw:lower(), 1, true) then return true end
     end
     return false
 end
 
 local function IsTreeName(objName)
     for _, kw in ipairs(TreeKeywords) do
-        if objName:find(kw:lower(), 1, true) then
-            return true
-        end
+        if objName:find(kw:lower(), 1, true) then return true end
     end
     return false
 end
 
 local function IsRockName(objName)
     for _, kw in ipairs(RockKeywords) do
-        if objName:find(kw:lower(), 1, true) then
-            return true
-        end
+        if objName:find(kw:lower(), 1, true) then return true end
     end
     return false
 end
 
 local function GetGhostOrZombieMeta(objName)
-    if IsZombieName(objName) then
-        return "Zombie", "🧟 ซอมบี้", ZombieColor, ZombieColor
-    end
-    if IsGhostName(objName) then
-        return "Ghost", "👻 วิญญาณ", GhostColor, GhostColor
-    end
+    if IsZombieName(objName) then return "Zombie", "🧟 ซอมบี้", ZombieColor, ZombieColor end
+    if IsGhostName(objName) then return "Ghost", "👻 วิญญาณ", GhostColor, GhostColor end
     return nil
 end
 
@@ -858,9 +668,7 @@ local function IsEnvironmentProp(obj)
     while curr and curr ~= Workspace do
         local n = curr.Name:lower()
         for _, badKw in ipairs(EnvironmentExcludeKeywords) do
-            if n:find(badKw:lower(), 1, true) then
-                return true
-            end
+            if n:find(badKw:lower(), 1, true) then return true end
         end
         curr = curr.Parent
     end
@@ -870,9 +678,7 @@ end
 local function IsRedDotOrEyeProp(obj)
     local n = obj.Name:lower()
     for _, dotKw in ipairs(RedDotExcludeKeywords) do
-        if n:find(dotKw:lower(), 1, true) then
-            return true
-        end
+        if n:find(dotKw:lower(), 1, true) then return true end
     end
     return false
 end
@@ -886,9 +692,7 @@ local function HasEntityStructure(model)
     for _, desc in ipairs(model:GetDescendants()) do
         if desc:IsA("BasePart") then
             partCount += 1
-            if partCount >= 2 then
-                return true
-            end
+            if partCount >= 2 then return true end
         end
     end
     return false
@@ -897,9 +701,7 @@ end
 local function IsPlayerCharacterObj(obj)
     local check = obj:IsA("Model") and obj or obj:FindFirstAncestorOfClass("Model")
     while check do
-        if Players:GetPlayerFromCharacter(check) then
-            return true
-        end
+        if Players:GetPlayerFromCharacter(check) then return true end
         check = check:FindFirstAncestorOfClass("Model")
     end
     return false
@@ -935,12 +737,13 @@ local function IsValidTreasureObject(obj)
     local objName = obj.Name:lower()
     local hasPrompt = obj:FindFirstChildWhichIsA("ProximityPrompt", true) ~= nil
     local hasPart = obj:IsA("BasePart") or (obj:FindFirstChildWhichIsA("BasePart", true) ~= nil)
-
     return IsTreasureName(objName) and hasPart and (obj:IsA("Model") or hasPrompt or obj.Parent == Workspace)
 end
 
 local function IsValidGhostOrZombieModel(obj)
     if not obj or not obj:IsA("Model") then return false end
+    local hum = obj:FindFirstChildOfClass("Humanoid")
+    if hum and hum.Health <= 0 then return false end
     local objName = obj.Name:lower()
     local kind = GetGhostOrZombieMeta(objName)
     return kind ~= nil
@@ -1094,9 +897,7 @@ end
 
 local function HasAnyAnimalSelected()
     for _, isEnabled in pairs(SelectedAnimals) do
-        if isEnabled then
-            return true
-        end
+        if isEnabled then return true end
     end
     return false
 end
@@ -1116,12 +917,8 @@ local function IndexSingleObject(obj)
         end
 
         if IsValidGhostOrZombieModel(obj) then
-            if IsValidGhostOnlyModel(obj) then
-                TrackedGhostsOnly[obj] = true
-            end
-            if IsValidZombieModel(obj) then
-                TrackedZombies[obj] = true
-            end
+            if IsValidGhostOnlyModel(obj) then TrackedGhostsOnly[obj] = true end
+            if IsValidZombieModel(obj) then TrackedZombies[obj] = true end
             if Settings.ESP_Ghost then
                 local _, tag, fillCol, outlineCol = GetGhostOrZombieMeta(objName)
                 CreateESP(obj, "Ghost", "Ghost", tag or "👻 วิญญาณ", fillCol or GhostColor, outlineCol or GhostColor)
@@ -1156,7 +953,7 @@ local function ScanWorld()
 end
 
 -- ==========================================
--- 5. LOCK & AUTO SHOOT (ZOMBIE + GHOST + SELECTED ESP ANIMAL) + MOBILE TOUCH SAFE + SMOOTH CACHED MACHETE & PICKAXE + MOBILE AUTO RELOAD
+-- 5. MOBILE AUTO LOCK + MOBILE AUTO RELOAD + AUTO GATHER
 -- ==========================================
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "SnowHubWhiteBorderGui"
@@ -1203,9 +1000,7 @@ local function IsMacheteTool(tool)
     if not tool or not tool:IsA("Tool") then return false end
     local tName = tool.Name:lower()
     for _, kw in ipairs(MacheteKeywords) do
-        if tName:find(kw:lower(), 1, true) then
-            return true
-        end
+        if tName:find(kw:lower(), 1, true) then return true end
     end
     return false
 end
@@ -1214,27 +1009,19 @@ local function IsPickaxeTool(tool)
     if not tool or not tool:IsA("Tool") then return false end
     local tName = tool.Name:lower()
     for _, kw in ipairs(PickaxeKeywords) do
-        if tName:find(kw:lower(), 1, true) then
-            return true
-        end
+        if tName:find(kw:lower(), 1, true) then return true end
     end
     return false
 end
 
 local function GetEquippedMachete()
     local tool = GetEquippedTool()
-    if IsMacheteTool(tool) then
-        return tool
-    end
-    return nil
+    return IsMacheteTool(tool) and tool or nil
 end
 
 local function GetEquippedPickaxe()
     local tool = GetEquippedTool()
-    if IsPickaxeTool(tool) then
-        return tool
-    end
-    return nil
+    return IsPickaxeTool(tool) and tool or nil
 end
 
 local function IsValidGatherTarget(obj, kind)
@@ -1262,7 +1049,7 @@ end
 
 local function RegisterGatherCandidate(obj)
     if not obj or not obj.Parent then return end
-    if (obj:IsA("Model") or obj:IsA("BasePart")) then
+    if obj:IsA("Model") or obj:IsA("BasePart") then
         if IsValidGatherTarget(obj, "Tree") then
             CachedTrees[obj] = true
         elseif IsValidGatherTarget(obj, "Rock") then
@@ -1285,9 +1072,7 @@ Workspace.DescendantAdded:Connect(function(desc)
     if desc:IsA("Model") or desc:IsA("SpawnLocation") or desc:IsA("BasePart") then
         task.defer(function()
             IndexSingleObject(desc)
-            if GatherCacheReady then
-                RegisterGatherCandidate(desc)
-            end
+            if GatherCacheReady then RegisterGatherCandidate(desc) end
         end)
     end
 end)
@@ -1298,7 +1083,6 @@ local function HasNearbyGatherTarget(kind, maxDist)
     if not root then return false end
 
     EnsureGatherCache()
-
     local origin = root.Position
     local pool = (kind == "Tree") and CachedTrees or CachedRocks
 
@@ -1307,14 +1091,11 @@ local function HasNearbyGatherTarget(kind, maxDist)
             pool[obj] = nil
         else
             local part = GetTargetAimPart(obj)
-            if part and part:IsA("BasePart") then
-                if (origin - part.Position).Magnitude <= maxDist then
-                    return true
-                end
+            if part and part:IsA("BasePart") and (origin - part.Position).Magnitude <= maxDist then
+                return true
             end
         end
     end
-
     return false
 end
 
@@ -1331,52 +1112,36 @@ local function RunAutoGather()
 
     if Settings.AutoChopTree then
         local machete = GetEquippedMachete()
-        if machete and (now - LastChopTick >= 0.30) then
-            if HasNearbyGatherTarget("Tree", maxGatherDist) then
-                LastChopTick = now
-                pcall(function()
-                    machete:Activate()
-                end)
-            end
+        if machete and (now - LastChopTick >= 0.30) and HasNearbyGatherTarget("Tree", maxGatherDist) then
+            LastChopTick = now
+            pcall(function() machete:Activate() end)
         end
     end
 
     if Settings.AutoMineRock then
         local pick = GetEquippedPickaxe()
-        if pick and (now - LastMineTick >= 0.34) then
-            if HasNearbyGatherTarget("Rock", maxGatherDist) then
-                LastMineTick = now
-                pcall(function()
-                    pick:Activate()
-                end)
-            end
+        if pick and (now - LastMineTick >= 0.34) and HasNearbyGatherTarget("Rock", maxGatherDist) then
+            LastMineTick = now
+            pcall(function() pick:Activate() end)
         end
     end
 end
 
 local function IsGunTool(tool)
     if not tool or not tool:IsA("Tool") then return false end
-
     local toolName = tool.Name:lower()
     for _, meleeKw in ipairs(MeleeExcludeKeywords) do
-        if toolName:find(meleeKw:lower(), 1, true) then
-            return false
-        end
+        if toolName:find(meleeKw:lower(), 1, true) then return false end
     end
-
     for _, gunKw in ipairs(GunIncludeKeywords) do
-        if toolName:find(gunKw:lower(), 1, true) then
-            return true
-        end
+        if toolName:find(gunKw:lower(), 1, true) then return true end
     end
 
     local ammoKeys = {"ammo", "clip", "mag", "magazine", "bullets", "currentammo", "loadedammo", "กระสุน"}
     for attrName in pairs(tool:GetAttributes()) do
         local lower = attrName:lower()
         for _, key in ipairs(ammoKeys) do
-            if lower:find(key, 1, true) then
-                return true
-            end
+            if lower:find(key, 1, true) then return true end
         end
     end
 
@@ -1384,104 +1149,188 @@ local function IsGunTool(tool)
         local lower = desc.Name:lower()
         if desc:IsA("IntValue") or desc:IsA("NumberValue") or desc:IsA("StringValue") then
             for _, key in ipairs(ammoKeys) do
-                if lower:find(key, 1, true) then
-                    return true
-                end
+                if lower:find(key, 1, true) then return true end
             end
         elseif lower == "muzzle" or lower == "barrel" or lower == "firepoint" or lower:find("shoot", 1, true) or lower:find("reload", 1, true) then
             return true
         end
     end
-
     return false
 end
 
 local function GetEquippedGun()
     local tool = GetEquippedTool()
-    if IsGunTool(tool) then
-        return tool
-    end
-    return nil
+    return IsGunTool(tool) and tool or nil
 end
 
-local function ParseAmmoFromText(rawText)
-    if type(rawText) ~= "string" then return nil end
+local function ParseMagAndReserveFromText(rawText)
+    if type(rawText) ~= "string" then return nil, nil end
+    local magStr, reserveStr = rawText:match("^%s*(%d+)%s*/%s*(%d+)%s*$")
+    if not magStr then
+        magStr, reserveStr = rawText:match("(%d+)%s*/%s*(%d+)")
+    end
+    if magStr and reserveStr then
+        return tonumber(magStr), tonumber(reserveStr)
+    end
     local lower = rawText:lower()
-    if lower:find("0/", 1, true) or lower:find("empty", 1, true) or lower:find("no ammo", 1, true) or lower:find("out of ammo", 1, true) or lower:find("กระสุนหมด", 1, true) then
-        return 0
+    if lower:find("empty", 1, true) or lower:find("no ammo", 1, true) or lower:find("out of ammo", 1, true) or lower:find("กระสุนหมด", 1, true) then
+        return 0, nil
     end
-    local currentStr = rawText:match("^%s*(%d+)%s*/") or rawText:match("%[(%d+)%s*/") or rawText:match("%((%d+)%s*/")
-    if currentStr then
-        return tonumber(currentStr)
-    end
-    local onlyNum = rawText:match("^%s*(%d+)%s*$")
-    if onlyNum then
-        return tonumber(onlyNum)
-    end
-    return nil
+    return nil, nil
 end
 
-local function GetToolAmmoCount(tool)
-    if not tool then return nil end
+local function GetAmmoState(gun)
+    if not gun then return nil, nil end
 
     local ammoKeys = {"ammo", "clip", "mag", "magazine", "bullets", "currentammo", "loadedammo", "กระสุน"}
-    for attrName, attrVal in pairs(tool:GetAttributes()) do
+    local reserveKeys = {"reserve", "totalammo", "maxammo", "ammoleft", "spare"}
+
+    local magVal = nil
+    local reserveVal = nil
+
+    for attrName, attrVal in pairs(gun:GetAttributes()) do
         local lower = attrName:lower()
-        for _, key in ipairs(ammoKeys) do
-            if lower:find(key, 1, true) and not lower:find("max", 1, true) and not lower:find("reserve", 1, true) then
-                if typeof(attrVal) == "number" then
-                    return attrVal
-                elseif typeof(attrVal) == "string" then
-                    local parsed = ParseAmmoFromText(attrVal)
-                    if parsed ~= nil then return parsed end
+        if typeof(attrVal) == "number" then
+            for _, rKey in ipairs(reserveKeys) do
+                if lower:find(rKey, 1, true) then
+                    reserveVal = attrVal
                 end
+            end
+            for _, aKey in ipairs(ammoKeys) do
+                if lower:find(aKey, 1, true) and not lower:find("max", 1, true) and not lower:find("reserve", 1, true) then
+                    magVal = attrVal
+                end
+            end
+        elseif typeof(attrVal) == "string" then
+            local m, r = ParseMagAndReserveFromText(attrVal)
+            if m ~= nil then
+                magVal = m
+                reserveVal = r
             end
         end
     end
 
-    for _, desc in ipairs(tool:GetDescendants()) do
+    for _, desc in ipairs(gun:GetDescendants()) do
         local lower = desc.Name:lower()
-        for _, key in ipairs(ammoKeys) do
-            if lower:find(key, 1, true) and not lower:find("max", 1, true) and not lower:find("reserve", 1, true) then
-                if desc:IsA("IntValue") or desc:IsA("NumberValue") then
-                    return desc.Value
-                elseif desc:IsA("StringValue") then
-                    local parsed = ParseAmmoFromText(desc.Value)
-                    if parsed ~= nil then return parsed end
+        if desc:IsA("IntValue") or desc:IsA("NumberValue") then
+            for _, rKey in ipairs(reserveKeys) do
+                if lower:find(rKey, 1, true) then reserveVal = desc.Value end
+            end
+            for _, aKey in ipairs(ammoKeys) do
+                if lower:find(aKey, 1, true) and not lower:find("max", 1, true) and not lower:find("reserve", 1, true) then
+                    magVal = desc.Value
                 end
             end
+        elseif desc:IsA("StringValue") then
+            local m, r = ParseMagAndReserveFromText(desc.Value)
+            if m ~= nil then
+                magVal = m
+                reserveVal = r
+            end
         end
-    end
-
-    local bracketNum = ParseAmmoFromText(tool.Name)
-    if bracketNum ~= nil then
-        return bracketNum
     end
 
     local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
     if playerGui then
         for _, guiObj in ipairs(playerGui:GetDescendants()) do
-            if (guiObj:IsA("TextLabel") or guiObj:IsA("TextButton")) and guiObj.Visible and not guiObj:IsDescendantOf(ScreenGui) then
-                local gName = guiObj.Name:lower()
-                local gText = tostring(guiObj.Text or "")
-                local gLower = gText:lower()
-                if gName:find("ammo", 1, true) or gName:find("clip", 1, true) or gName:find("mag", 1, true) or gName:find("bullet", 1, true) then
-                    local parsed = ParseAmmoFromText(gText)
-                    if parsed ~= nil then
-                        return parsed
-                    elseif gLower:find("empty", 1, true) or gLower:find("no ammo", 1, true) or gLower:find("กระสุนหมด", 1, true) then
-                        return 0
+            if (guiObj:IsA("TextLabel") or guiObj:IsA("TextButton"))
+                and guiObj.Visible
+                and not IsCustomHubGui(guiObj)
+                and not guiObj:FindFirstAncestor("TouchGui")
+                and not guiObj:FindFirstAncestor("TouchControlGui") then
+                local txt = tostring(guiObj.Text or "")
+                local m, r = ParseMagAndReserveFromText(txt)
+                if m ~= nil and r ~= nil then
+                    -- รองรับตัวเลขกระสุนกลางจอแบบ 19/929
+                    local absPos = guiObj.AbsolutePosition
+                    local vp = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
+                    if math.abs((absPos.X + guiObj.AbsoluteSize.X * 0.5) - vp.X * 0.5) <= vp.X * 0.25 and absPos.Y >= vp.Y * 0.55 then
+                        return m, r
+                    elseif magVal == nil then
+                        magVal = m
+                        reserveVal = r
                     end
+                elseif m == 0 and magVal == nil then
+                    magVal = 0
                 end
             end
         end
     end
 
+    return magVal, reserveVal
+end
+
+local function FireMobileGuiButton(btn)
+    if not btn or not btn:IsA("GuiButton") or not btn.Visible then return false end
+    local ok = false
+    pcall(function()
+        if type(getconnections) == "function" then
+            for _, evName in ipairs({"Activated", "MouseButton1Click", "MouseButton1Down"}) do
+                for _, conn in ipairs(getconnections(btn[evName])) do
+                    if conn.Function then
+                        conn.Function()
+                        ok = true
+                    end
+                end
+            end
+        end
+    end)
+    if not ok then
+        pcall(function()
+            local pos = btn.AbsolutePosition + (btn.AbsoluteSize * 0.5)
+            for _, conn in ipairs(getconnections(btn.InputBegan)) do
+                if conn.Function then
+                    conn.Function({
+                        UserInputType = Enum.UserInputType.Touch,
+                        UserInputState = Enum.UserInputState.Begin,
+                        Position = Vector3.new(pos.X, pos.Y, 0)
+                    })
+                    ok = true
+                end
+            end
+            for _, conn in ipairs(getconnections(btn.InputEnded)) do
+                if conn.Function then
+                    conn.Function({
+                        UserInputType = Enum.UserInputType.Touch,
+                        UserInputState = Enum.UserInputState.End,
+                        Position = Vector3.new(pos.X, pos.Y, 0)
+                    })
+                end
+            end
+        end)
+    end
+    return ok
+end
+
+local function FindGameReloadButton()
+    local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+    if not playerGui then return nil end
+
+    for _, obj in ipairs(playerGui:GetDescendants()) do
+        if obj:IsA("GuiButton") and obj.Visible and not IsCustomHubGui(obj) then
+            local n = obj.Name:lower()
+            if n:find("reload", 1, true) then
+                return obj
+            end
+            for _, sub in ipairs(obj:GetDescendants()) do
+                if sub:IsA("TextLabel") or sub:IsA("TextButton") then
+                    local t = tostring(sub.Text or ""):lower()
+                    if t:find("reload", 1, true) or t:find("รีโหลด", 1, true) then
+                        return obj
+                    end
+                end
+            end
+        end
+    end
     return nil
 end
 
-local function TriggerReloadOnly(gun)
-    local triggered = false
+local function TriggerMobileReload(gun)
+    local fired = false
+    local reloadBtn = FindGameReloadButton()
+    if reloadBtn then
+        fired = FireMobileGuiButton(reloadBtn) or fired
+    end
 
     if gun then
         for _, desc in ipairs(gun:GetDescendants()) do
@@ -1492,7 +1341,7 @@ local function TriggerReloadOnly(gun)
                         desc:FireServer(gun)
                         desc:FireServer()
                     end)
-                    triggered = true
+                    fired = true
                 end
             end
         end
@@ -1506,56 +1355,27 @@ local function TriggerReloadOnly(gun)
                     desc:FireServer(gun)
                     desc:FireServer()
                 end)
-                triggered = true
+                fired = true
             end
         end
     end
 
-    return triggered
+    return fired
 end
 
 local LastReloadTick = 0
-
-local function HasEmptyMagPromptVisible()
-    local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
-    if not playerGui then return false end
-
-    for _, obj in ipairs(playerGui:GetDescendants()) do
-        if obj:IsA("GuiObject") and obj.Visible and not obj:IsDescendantOf(ScreenGui) then
-            local txt = (obj:IsA("TextLabel") or obj:IsA("TextButton")) and tostring(obj.Text or ""):lower() or ""
-            if txt:find("out of ammo", 1, true)
-                or txt:find("no ammo", 1, true)
-                or txt:find("empty", 1, true)
-                or txt:find("กระสุนหมด", 1, true)
-                or txt:find("0/", 1, true) then
-                return true
-            end
-        end
-    end
-    return false
-end
-
-local function IsMagEmpty(gun)
-    if not gun then return false end
-
-    local ammo = GetToolAmmoCount(gun)
-    if ammo ~= nil then
-        return ammo <= 0
-    end
-
-    return HasEmptyMagPromptVisible()
-end
 
 local function TryAutoReloadWhenEmpty()
     if not Settings.AutoReload then return false end
     local gun = GetEquippedGun()
     if not gun then return false end
 
-    if IsMagEmpty(gun) then
+    local mag, reserve = GetAmmoState(gun)
+    if mag ~= nil and mag <= 0 and (reserve == nil or reserve > 0) then
         local now = tick()
-        if now - LastReloadTick >= 1.0 then
+        if now - LastReloadTick >= 1.1 then
             LastReloadTick = now
-            TriggerReloadOnly(gun)
+            TriggerMobileReload(gun)
         end
         return true
     end
@@ -1619,7 +1439,7 @@ local function FindGhostOrZombieInsideFOVAndRange()
     local now = tick()
 
     if LockedGhostOrZombieModel and now < LockedGhostOrZombieUntil and IsValidGhostOrZombieTarget(LockedGhostOrZombieModel) then
-        local stickyPart = IsPointInsideFOVAndRange(LockedGhostOrZombieModel, cam, originPos, screenCenter, guiInset, maxRadius * 1.2, maxRange)
+        local stickyPart = IsPointInsideFOVAndRange(LockedGhostOrZombieModel, cam, originPos, screenCenter, guiInset, maxRadius * 1.25, maxRange)
         if stickyPart then
             return LockedGhostOrZombieModel, stickyPart
         else
@@ -1659,7 +1479,7 @@ local function FindGhostOrZombieInsideFOVAndRange()
 
     if bestTarget and bestAimPart then
         LockedGhostOrZombieModel = bestTarget
-        LockedGhostOrZombieUntil = now + 0.65
+        LockedGhostOrZombieUntil = now + 0.75
     end
 
     return bestTarget, bestAimPart
@@ -1688,7 +1508,7 @@ local function FindSelectedESPAnimalInsideFOVAndRange()
     if LockedAnimalModel and now < LockedAnimalUntil then
         local lockedKey = MatchAnimalKey(LockedAnimalModel.Name:lower())
         if lockedKey and IsValidSelectedAnimalModel(LockedAnimalModel, lockedKey) then
-            local stickyPart = IsPointInsideFOVAndRange(LockedAnimalModel, cam, originPos, screenCenter, guiInset, maxRadius * 1.2, maxRange)
+            local stickyPart = IsPointInsideFOVAndRange(LockedAnimalModel, cam, originPos, screenCenter, guiInset, maxRadius * 1.25, maxRange)
             if stickyPart then
                 return LockedAnimalModel, stickyPart
             end
@@ -1719,10 +1539,27 @@ local function FindSelectedESPAnimalInsideFOVAndRange()
 
     if bestAnimal and bestAimPart then
         LockedAnimalModel = bestAnimal
-        LockedAnimalUntil = now + 0.65
+        LockedAnimalUntil = now + 0.75
     end
 
     return bestAnimal, bestAimPart
+end
+
+-- นําเป้าเข้าใกล้จุดกึ่งกลาง FOV แบบนุ่มนวลโดยไม่แย่งสิทธิ์ปุ่มทัชสกรีน
+local function SoftAlignAimToTarget(aimPart)
+    local cam = Workspace.CurrentCamera
+    if not cam or not aimPart then return end
+
+    pcall(function()
+        local camPos = cam.CFrame.Position
+        local targetCFrame = CFrame.lookAt(camPos, aimPart.Position)
+        local currentLook = cam.CFrame.LookVector
+        local desiredLook = targetCFrame.LookVector
+        local blendedLook = currentLook:Lerp(desiredLook, 0.35)
+        if blendedLook.Magnitude > 0.001 then
+            cam.CFrame = CFrame.lookAt(camPos, camPos + blendedLook.Unit)
+        end
+    end)
 end
 
 local LastShootTick = 0
@@ -1731,14 +1568,16 @@ local function FireAtLockedTargetInFOV(aimPart)
     local gun = GetEquippedGun()
     if not gun then return end
 
-    if IsMagEmpty(gun) then
-        if Settings.AutoReload then
+    local mag, reserve = GetAmmoState(gun)
+    if mag ~= nil and mag <= 0 then
+        if Settings.AutoReload and (reserve == nil or reserve > 0) then
             TryAutoReloadWhenEmpty()
         end
         return
     end
 
-    -- บนมือถือไม่ฝืนเขียนทับ cam.CFrame เพื่อป้องกันปุ่มควบคุมทัชสกรีนหาย
+    SoftAlignAimToTarget(aimPart)
+
     local now = tick()
     if now - LastShootTick < 0.16 then return end
     LastShootTick = now
@@ -1780,17 +1619,9 @@ RunService.RenderStepped:Connect(function()
     updateBucket(ActiveESP.Ghost)
     updateBucket(ActiveESP.Treasure)
 
-    if Settings.NoSanityDrain then
-        ApplyNoSanityDrain()
-    end
-
-    if Settings.AutoChopTree or Settings.AutoMineRock then
-        RunAutoGather()
-    end
-
-    if Settings.AutoReload then
-        TryAutoReloadWhenEmpty()
-    end
+    if Settings.NoSanityDrain then ApplyNoSanityDrain() end
+    if Settings.AutoChopTree or Settings.AutoMineRock then RunAutoGather() end
+    if Settings.AutoReload then TryAutoReloadWhenEmpty() end
 
     if Settings.AutoShoot or Settings.AutoShootAnimal then
         if GetEquippedGun() ~= nil then
@@ -2197,9 +2028,7 @@ do
     UserInputService.InputChanged:Connect(function(input)
         if btnDragging and input == btnDragInput then
             local delta = input.Position - btnDragStart
-            if delta.Magnitude > 8 then
-                movedDuringDrag = true
-            end
+            if delta.Magnitude > 8 then movedDuringDrag = true end
             ReopenBtn.Position = UDim2.new(
                 btnStartPos.X.Scale,
                 btnStartPos.X.Offset + delta.X,
@@ -2403,15 +2232,10 @@ local function createToggle(parent, title, desc, defaultValue, order, onToggle)
         pill.BackgroundColor3 = state and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(45, 45, 50)
         knob.Position = state and UDim2.new(1, -19, 0.5, -8) or UDim2.new(0, 3, 0.5, -8)
         knob.BackgroundColor3 = state and Color3.fromRGB(15, 15, 17) or Color3.fromRGB(235, 235, 235)
-        if onToggle then
-            onToggle(state)
-        end
+        if onToggle then onToggle(state) end
     end
 
-    pill.MouseButton1Click:Connect(function()
-        setState(not state)
-    end)
-
+    pill.MouseButton1Click:Connect(function() setState(not state) end)
     return row, setState
 end
 
@@ -2490,10 +2314,7 @@ local function createSlider(parent, title, minVal, maxVal, defaultVal, suffix, o
         fill.Size = UDim2.new(alpha, 0, 1, 0)
         knob.Position = UDim2.new(alpha, 0, 0.5, 0)
         vLabel.Text = tostring(val) .. (suffix or "")
-
-        if onChange then
-            onChange(val)
-        end
+        if onChange then onChange(val) end
     end
 
     track.InputBegan:Connect(function(input)
@@ -2607,15 +2428,9 @@ local function createAnimalSubMenu(parent, order)
     local function refreshSelectedSummary()
         local chosen = {}
         for _, key in ipairs(AnimalDisplayOrder) do
-            if SelectedAnimals[key] then
-                table.insert(chosen, key)
-            end
+            if SelectedAnimals[key] then table.insert(chosen, key) end
         end
-        if #chosen == 0 then
-            statusLbl.Text = "ไม่ได้เลือกสัตว์ (กดเพื่อเปิดเมนูย่อย)"
-        else
-            statusLbl.Text = "กำลังเปิด: " .. table.concat(chosen, ", ")
-        end
+        statusLbl.Text = (#chosen == 0) and "ไม่ได้เลือกสัตว์ (กดเพื่อเปิดเมนูย่อย)" or ("กำลังเปิด: " .. table.concat(chosen, ", "))
     end
 
     for idx, animalKey in ipairs(AnimalDisplayOrder) do
@@ -2700,50 +2515,41 @@ local function createAnimalSubMenu(parent, order)
 end
 
 -- ==========================================
--- 8. POPULATE TABS (ทั่วไป -> ESP -> ผู้เล่น)
+-- 8. POPULATE TABS
 -- ==========================================
 local GeneralPage = createTab("ทั่วไป", "⚙", 1)
 local ESPPage = createTab("ESP", "👁", 2)
 local PlayerPage = createTab("ผู้เล่น", "🧑", 3)
 
--- [ทั่วไป] ตัดไม้ด้วยมีดพร้า + ขุดหินแบบลื่นๆ + ระบบยิงปืนอัตโนมัติ
 local CombatCard = createCard(GeneralPage, "ตัดไม้ ขุดหิน และระบบยิงปืนอัตโนมัติ", 1)
 
 createToggle(CombatCard, "ตัดไม้ออโต้ (Auto Chop Tree)", "ถือมีดพร้าแล้วอยู่ใกล้ต้นไม้ ระบบจะตัดให้ออโต้แบบลื่นๆ", false, 1, function(state)
     Settings.AutoChopTree = state
     LastChopTick = 0
-    if state then
-        EnsureGatherCache()
-    end
+    if state then EnsureGatherCache() end
 end)
 
 createToggle(CombatCard, "ขุดหินออโต้ (Auto Mine Rock)", "ถือที่ขุดแล้วอยู่ใกล้หิน ระบบจะขุดให้ออโต้แบบลื่นๆ", false, 2, function(state)
     Settings.AutoMineRock = state
     LastMineTick = 0
-    if state then
-        EnsureGatherCache()
-    end
+    if state then EnsureGatherCache() end
 end)
 
-createToggle(CombatCard, "ยิงปืนออโต้ (Auto Shoot)", "ยิงเฉพาะตอนถือปืน ล็อกซอมบี้และวิญญาณในวง FOV", false, 3, function(state)
+createToggle(CombatCard, "ยิงปืนออโต้ (Auto Shoot)", "ล็อกและยิงเฉพาะตอนถือปืน เมื่อซอมบี้/วิญญาณอยู่ในวง FOV", false, 3, function(state)
     Settings.AutoShoot = state
     LockedGhostOrZombieModel = nil
     LockedGhostOrZombieUntil = 0
-    if state then
-        ScanWorld()
-    end
+    if state then ScanWorld() end
 end)
 
 createToggle(CombatCard, "ยิงสัตว์ออโต้ (Auto Shoot Animal)", "ล็อกยิงเฉพาะสัตว์ที่เปิด ESP ไว้และอยู่ในวง FOV เท่านั้น", false, 4, function(state)
     Settings.AutoShootAnimal = state
     LockedAnimalModel = nil
     LockedAnimalUntil = 0
-    if state then
-        ScanWorld()
-    end
+    if state then ScanWorld() end
 end)
 
-createToggle(CombatCard, "รีกระสุนออโต้ (Auto Reload)", "รีโหลดอัตโนมัติเฉพาะตอนกระสุนหมดแม็ก", false, 5, function(state)
+createToggle(CombatCard, "รีกระสุนออโต้ (Auto Reload)", "กดปุ่ม RELOAD / รีโหลดอัตโนมัติเมื่อกระสุนในแม็กหมด (0)", false, 5, function(state)
     Settings.AutoReload = state
     LastReloadTick = 0
 end)
@@ -2752,7 +2558,6 @@ createSlider(CombatCard, "ระยะยิงออโต้ (Auto Shoot Range
     Settings.ShootRange = val
 end)
 
--- [ทั่วไป] ตั้งค่าวง FOV
 local FOVCard = createCard(GeneralPage, "ตั้งค่าวง FOV (FOV Settings)", 2)
 
 createToggle(FOVCard, "แสดงวง FOV (Show FOV)", "แสดงเส้นวงกลม FOV กึ่งกลางหน้าจอ", false, 1, function(state)
@@ -2765,68 +2570,44 @@ createSlider(FOVCard, "ความกว้างวง FOV (FOV Radius)", 40, 
     UpdateFOVCircleVisual()
 end)
 
--- [ESP] สัตว์ในแมพ สมบัติ และวิญญาณ/ซอมบี้
 local AnimalCard = createCard(ESPPage, "สัตว์ในแมพ (Animal ESP)", 1)
 createAnimalSubMenu(AnimalCard, 1)
 
 local LocationCard = createCard(ESPPage, "สมบัติ จุดเกิดและตัวช่วยแสดงผล", 2)
 createToggle(LocationCard, "ESP สมบัติ (Treasure)", "มองเห็นสมบัติ หีบ และของมีค่าในแมพ กรอบสีทอง", false, 1, function(state)
     Settings.ESP_Treasure = state
-    if state then
-        ScanWorld()
-    else
-        ClearBucketESP("Treasure")
-    end
+    if state then ScanWorld() else ClearBucketESP("Treasure") end
 end)
 
 createToggle(LocationCard, "ESP วิญญาณ / ซอมบี้ (Ghost & Zombie)", "จับตัววิญญาณและซอมบี้จริง กรอบสีแดง (ไม่จับจุดแดงตามพุ่ม)", false, 2, function(state)
     Settings.ESP_Ghost = state
-    if state then
-        ScanWorld()
-    else
-        ClearBucketESP("Ghost")
-    end
+    if state then ScanWorld() else ClearBucketESP("Ghost") end
 end)
 
 createToggle(LocationCard, "ESP บ้านจุดเกิด (Spawn House)", "เปิด/ปิดการมองเห็นบ้านจุดเกิด / เซฟโซน", false, 3, function(state)
     Settings.ESP_SpawnHouse = state
-    if state then
-        ScanWorld()
-    else
-        ClearBucketESP("SpawnHouse")
-    end
+    if state then ScanWorld() else ClearBucketESP("SpawnHouse") end
 end)
 
 createToggle(LocationCard, "แสดงระยะทาง (Show Distance)", "แสดงระยะห่างเป็นเมตรใต้ชื่อเป้าหมาย", true, 4, function(state)
     Settings.ShowDistance = state
 end)
 
--- [ผู้เล่น] ค่าสถานะ การมองเห็นและแสงสว่าง
 local VisualCard = createCard(PlayerPage, "สถานะผู้เล่นและการมองเห็น (Player & Visuals)", 1)
 
 createToggle(VisualCard, "สติไม่ลด (No Sanity Drain)", "ล็อกค่า SANITY ไม่ให้ลดลงระหว่างเล่น", false, 1, function(state)
     Settings.NoSanityDrain = state
-    if state then
-        ApplyNoSanityDrain()
-    end
+    if state then ApplyNoSanityDrain() end
 end)
 
 createToggle(VisualCard, "หมอก (No Fog)", "เปิดเพื่อปิดหมอกและเอฟเฟกต์ฟุ้งในฉาก / ปิดเพื่อคืนค่าเดิม", false, 2, function(state)
     Settings.NoFog = state
-    if state then
-        ApplyNoFog()
-    else
-        RestoreFog()
-    end
+    if state then ApplyNoFog() else RestoreFog() end
 end)
 
 createToggle(VisualCard, "Fullbright (กลางคืนสว่าง)", "เพิ่มความสว่างให้ชัดเหมือนตอนเช้า คมชัดและไม่กระพริบ", false, 3, function(state)
     Settings.Fullbright = state
-    if state then
-        ApplyNightFullbright()
-    else
-        RestoreFullbright()
-    end
+    if state then ApplyNightFullbright() else RestoreFullbright() end
 end)
 
 SearchInput:GetPropertyChangedSignal("Text"):Connect(function()
