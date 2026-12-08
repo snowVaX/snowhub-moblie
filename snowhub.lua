@@ -1,10 +1,6 @@
 --[[
-    SNOW HUB - Mobile Edition (Full Script • Anime Background 93412740408295 + Touch Safe + Full Auto Cook Flow [Press E -> Select Meat & Confirm -> Side 1 "ปรุงสุกแล้ว" Flip / Side 2 "ปรุงสุกแล้ว" Take] Above ESP + Auto Shoot Under Auto Mine + Ghost/Zombie Collapsible Priority [Closest / Lowest HP] + FOV Optional Filter + Wall/Obstacle Line-of-Sight Check + Default Range 65 + Default FOV 40px)
+    SNOW HUB - Mobile Edition (Fixed UI Boot + Anime Background 93412740408295 + Touch Safe + Full Auto Cook Flow [Press E -> Select Meat & Confirm -> Side 1 "ปรุงสุกแล้ว" Flip / Side 2 "ปรุงสุกแล้ว" Take] Above ESP + Auto Shoot Under Auto Mine + Ghost/Zombie Collapsible Priority [Closest / Lowest HP] + FOV Optional Filter + Wall/Obstacle Line-of-Sight Check + Default Range 65 + Default FOV 40px)
 ]]
-
-if not getgenv().ProtectedGui then
-    getgenv().ProtectedGui = (gethui and gethui()) or game:GetService("CoreGui")
-end
 
 local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
@@ -15,6 +11,34 @@ local GuiService = game:GetService("GuiService")
 local VirtualInputManager = pcall(function() return game:GetService("VirtualInputManager") end) and game:GetService("VirtualInputManager") or nil
 local ReplicatedStorage = pcall(function() return game:GetService("ReplicatedStorage") end) and game:GetService("ReplicatedStorage") or nil
 local LocalPlayer = Players.LocalPlayer
+
+local function ResolveGuiParent()
+    local ok, res = pcall(function()
+        if gethui then
+            local h = gethui()
+            if h then return h end
+        end
+        return nil
+    end)
+    if ok and res then return res end
+
+    local okCore, coreGui = pcall(function() return game:GetService("CoreGui") end)
+    if okCore and coreGui then
+        local testOk = pcall(function()
+            local f = Instance.new("Folder")
+            f.Name = "SnowGuiTest"
+            f.Parent = coreGui
+            f:Destroy()
+        end)
+        if testOk then return coreGui end
+    end
+
+    return LocalPlayer:WaitForChild("PlayerGui", 10)
+end
+
+if not getgenv().ProtectedGui then
+    getgenv().ProtectedGui = ResolveGuiParent()
+end
 
 local AnimalRegistry = {
     ["หมูป่า"] = {
@@ -130,7 +154,7 @@ local Settings = {
     GatherRange = 18,
     AutoShoot = false,
     AutoShootGhostZombie = true,
-    GhostShootPriority = "Closest", -- "Closest" | "LowestHP"
+    GhostShootPriority = "Closest",
     AutoShootAnimal = true,
     ShootRange = 65,
     ShowFOV = false,
@@ -169,7 +193,7 @@ local function IsCustomHubGui(obj)
 end
 
 local function KeepMobileTouchControlsHealthy()
-    local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+    local playerGui = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
     if not playerGui then return end
 
     pcall(function()
@@ -192,7 +216,7 @@ local function KeepMobileTouchControlsHealthy()
     end)
 end
 
-local TouchGuiPlayerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+local TouchGuiPlayerGui = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
 if TouchGuiPlayerGui then
     TouchGuiPlayerGui.ChildAdded:Connect(function(child)
         if child.Name == "TouchGui" or child.Name == "TouchControlGui" then
@@ -203,7 +227,7 @@ if TouchGuiPlayerGui then
 end
 
 -- ==========================================
--- AUTO COOK FULL FLOW (E -> SELECT MEAT & CONFIRM -> MINIGAME)
+-- AUTO COOK FULL FLOW
 -- ==========================================
 local CookStatusText = "สถานะ: ปิดอยู่"
 local LastPressETick = 0
@@ -331,8 +355,10 @@ local function TriggerGuiButton(btn)
         pcall(function()
             local absPos = btn.AbsolutePosition
             local absSize = btn.AbsoluteSize
+            local insetY = 0
+            pcall(function() insetY = GuiService:GetGuiInset().Y end)
             local cx = absPos.X + absSize.X * 0.5
-            local cy = absPos.Y + absSize.Y * 0.5 + GuiService:GetGuiInset().Y
+            local cy = absPos.Y + absSize.Y * 0.5 + insetY
             VirtualInputManager:SendMouseButtonEvent(cx, cy, 0, true, game, 1)
             task.delay(0.03, function()
                 pcall(function()
@@ -355,7 +381,7 @@ local function HasZeroQuantity(textStr)
 end
 
 local function ScanCookingUI()
-    local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+    local playerGui = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
     if not playerGui then return nil end
 
     local side1Label = nil
@@ -466,7 +492,6 @@ local function ScanCookingUI()
         return nil
     end
 
-    -- Check nearby row labels for x0 quantity on meat items
     local filteredMeats = {}
     for _, item in ipairs(meatCandidates) do
         local zeroQty = HasZeroQuantity(item.Text)
@@ -529,7 +554,7 @@ local function ScanCookingUI()
 end
 
 local function TryInteractNearFire()
-    local char = LocalPlayer.Character
+    local char = LocalPlayer and LocalPlayer.Character
     local root = char and char:FindFirstChild("HumanoidRootPart")
     if not root then return false end
 
@@ -620,7 +645,6 @@ local function RunAutoCookFlow()
     local uiData = ScanCookingUI()
     local now = tick()
 
-    -- Step 0: No menu yet -> press E near fire to open meat selection
     if not uiData then
         HasFlippedSide1 = false
         CookStatusText = "สถานะ: กด E หน้าเตาไฟเพื่อเปิดเมนูเลือกเนื้อ"
@@ -628,7 +652,6 @@ local function RunAutoCookFlow()
         return
     end
 
-    -- Step 1: Meat selection menu -> pick available meat and press confirm
     if uiData.Mode == "MeatMenu" then
         HasFlippedSide1 = false
         local pickedMeat = uiData.MeatCandidates and uiData.MeatCandidates[1] or nil
@@ -656,7 +679,6 @@ local function RunAutoCookFlow()
         return
     end
 
-    -- Step 2: Minigame active -> Side 1 green ("ปรุงสุกแล้ว") => Flip; Side 2 green ("ปรุงสุกแล้ว") => Take
     local side1Ready = uiData.Side1.Found and (uiData.Side1.Green or uiData.Side1.DoneText)
     local side2Ready = uiData.Side2.Found and (uiData.Side2.Green or uiData.Side2.DoneText)
 
@@ -770,7 +792,7 @@ local function LockStatAttributes(instanceObj)
 end
 
 local function LockStatGuiBars()
-    local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+    local playerGui = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
     if not playerGui then return end
 
     pcall(function()
@@ -807,7 +829,7 @@ local function TrySanityRemotes()
     if now - LastStatRemoteTick < 0.45 then return end
     LastStatRemoteTick = now
 
-    for _, rootObj in ipairs({LocalPlayer.Character, LocalPlayer, ReplicatedStorage}) do
+    for _, rootObj in ipairs({LocalPlayer and LocalPlayer.Character, LocalPlayer, ReplicatedStorage}) do
         if rootObj then
             pcall(function()
                 for _, desc in ipairs(rootObj:GetDescendants()) do
@@ -833,15 +855,17 @@ local function ApplyNoSanityDrain()
     if nowApply - LastSanityApply < 0.25 then return end
     LastSanityApply = nowApply
 
-    LockStatAttributes(LocalPlayer)
-    for _, desc in ipairs(LocalPlayer:GetDescendants()) do
-        if IsSanityName(desc.Name) then
-            LockStatValueObject(desc)
-            LockStatAttributes(desc)
+    if LocalPlayer then
+        LockStatAttributes(LocalPlayer)
+        for _, desc in ipairs(LocalPlayer:GetDescendants()) do
+            if IsSanityName(desc.Name) then
+                LockStatValueObject(desc)
+                LockStatAttributes(desc)
+            end
         end
     end
 
-    local char = LocalPlayer.Character
+    local char = LocalPlayer and LocalPlayer.Character
     if char then
         LockStatAttributes(char)
         for _, desc in ipairs(char:GetDescendants()) do
@@ -1072,13 +1096,15 @@ task.spawn(function()
     end
 end)
 
-LocalPlayer.CharacterAdded:Connect(function()
-    task.wait(1.0)
-    KeepMobileTouchControlsHealthy()
-    if Settings.Fullbright then ApplyNightFullbright() end
-    if Settings.NoFog then ApplyNoFog() end
-    if Settings.NoSanityDrain then ApplyNoSanityDrain() end
-end)
+if LocalPlayer then
+    LocalPlayer.CharacterAdded:Connect(function()
+        task.wait(1.0)
+        KeepMobileTouchControlsHealthy()
+        if Settings.Fullbright then ApplyNightFullbright() end
+        if Settings.NoFog then ApplyNoFog() end
+        if Settings.NoSanityDrain then ApplyNoSanityDrain() end
+    end)
+end
 
 -- ==========================================
 -- 3. ENTITY & WORLD HELPERS
@@ -1437,7 +1463,8 @@ ScreenGui.Name = "SnowHubWhiteBorderGui"
 ScreenGui.ResetOnSpawn = false
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.IgnoreGuiInset = true
-ScreenGui.DisplayOrder = 5
+ScreenGui.DisplayOrder = 999
+ScreenGui.Enabled = true
 ScreenGui.Parent = getgenv().ProtectedGui
 
 local FOVCircleFrame = Instance.new("Frame")
@@ -1468,7 +1495,7 @@ local function UpdateFOVCircleVisual()
 end
 
 local function GetEquippedTool()
-    local char = LocalPlayer.Character
+    local char = LocalPlayer and LocalPlayer.Character
     if not char then return nil end
     return char:FindFirstChildOfClass("Tool")
 end
@@ -1504,7 +1531,7 @@ end
 local function IsValidGatherTarget(obj, kind)
     if not obj or not obj.Parent then return false end
     if IsPlayerCharacterObj(obj) or obj:FindFirstChildOfClass("Humanoid") then return false end
-    if LocalPlayer.Character and obj:IsDescendantOf(LocalPlayer.Character) then return false end
+    if LocalPlayer and LocalPlayer.Character and obj:IsDescendantOf(LocalPlayer.Character) then return false end
 
     local n = obj.Name:lower()
     if kind == "Tree" then
@@ -1555,7 +1582,7 @@ Workspace.DescendantAdded:Connect(function(desc)
 end)
 
 local function HasNearbyGatherTarget(kind, maxDist)
-    local char = LocalPlayer.Character
+    local char = LocalPlayer and LocalPlayer.Character
     local root = char and char:FindFirstChild("HumanoidRootPart")
     if not root then return false end
 
@@ -1580,7 +1607,7 @@ local LastChopTick = 0
 local LastMineTick = 0
 
 local function RunAutoGather()
-    local char = LocalPlayer.Character
+    local char = LocalPlayer and LocalPlayer.Character
     local root = char and char:FindFirstChild("HumanoidRootPart")
     if not root then return end
 
@@ -1679,7 +1706,7 @@ local function HasClearLineOfSight(fromPos, aimPart, targetModel)
     params.IgnoreWater = true
 
     local excludeList = {}
-    if LocalPlayer.Character then
+    if LocalPlayer and LocalPlayer.Character then
         table.insert(excludeList, LocalPlayer.Character)
     end
     if targetModel then
@@ -1801,13 +1828,14 @@ local function FindBestLockedTarget()
     local cam = Workspace.CurrentCamera
     if not cam then return nil, nil end
 
-    local char = LocalPlayer.Character
+    local char = LocalPlayer and LocalPlayer.Character
     local root = char and char:FindFirstChild("HumanoidRootPart")
     local originPos = root and root.Position or cam.CFrame.Position
 
     local viewportSize = cam.ViewportSize
     local screenCenter = Vector2.new(viewportSize.X * 0.5, viewportSize.Y * 0.5)
-    local guiInset = GuiService:GetGuiInset()
+    local guiInset = Vector2.zero
+    pcall(function() guiInset = GuiService:GetGuiInset() end)
     local requireFOV = Settings.ShowFOV
     local radiusLimit = Settings.FOVRadius
     local maxRange = Settings.ShootRange
@@ -1893,7 +1921,7 @@ end
 local CookStatusLabelRef = nil
 
 RunService.RenderStepped:Connect(function()
-    local char = LocalPlayer.Character
+    local char = LocalPlayer and LocalPlayer.Character
     local root = char and char:FindFirstChild("HumanoidRootPart")
 
     local function updateBucket(list)
@@ -1981,6 +2009,7 @@ MainFrame.BackgroundTransparency = 1
 MainFrame.BorderSizePixel = 0
 MainFrame.ClipsDescendants = true
 MainFrame.Active = true
+MainFrame.Visible = true
 MainFrame.ZIndex = 2
 MainFrame.Parent = ScreenGui
 addCorner(MainFrame, 12)
@@ -2021,7 +2050,7 @@ local function RefreshResponsiveScale()
     local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
     local scaleX = (vp.X - 20) / 600
     local scaleY = (vp.Y - 20) / 395
-    local targetScale = math.clamp(math.min(scaleX, scaleY, 1), 0.48, 1)
+    local targetScale = math.clamp(math.min(scaleX, scaleY, 1), 0.55, 1)
     UIScaleObj.Scale = targetScale
 end
 
@@ -2092,6 +2121,7 @@ BrandTitle.TextXAlignment = Enum.TextXAlignment.Left
 BrandTitle.Font = Enum.Font.GothamBold
 BrandTitle.TextSize = 14
 BrandTitle.ZIndex = 7
+BrandIcon.Parent = BrandBadge
 BrandTitle.Parent = BrandFrame
 
 local SearchBoxFrame = Instance.new("Frame")
@@ -2149,17 +2179,28 @@ local AvatarImg = Instance.new("ImageLabel")
 AvatarImg.Size = UDim2.fromOffset(32, 32)
 AvatarImg.Position = UDim2.new(0, 8, 0.5, -16)
 AvatarImg.BackgroundColor3 = Color3.fromRGB(30, 30, 34)
-AvatarImg.Image = Players:GetUserThumbnailAsync(LocalPlayer.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
+AvatarImg.Image = "rbxassetid://93412740408295"
 AvatarImg.ZIndex = 7
 AvatarImg.Parent = ProfileFrame
 addCorner(AvatarImg, 16)
 addStroke(AvatarImg, Color3.fromRGB(255, 255, 255), 1, 0.2)
 
+if LocalPlayer then
+    task.spawn(function()
+        pcall(function()
+            local thumb = Players:GetUserThumbnailAsync(LocalPlayer.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
+            if thumb and AvatarImg and AvatarImg.Parent then
+                AvatarImg.Image = thumb
+            end
+        end)
+    end)
+end
+
 local ProfileName = Instance.new("TextLabel")
 ProfileName.Size = UDim2.new(1, -48, 0, 18)
 ProfileName.Position = UDim2.new(0, 46, 0, 6)
 ProfileName.BackgroundTransparency = 1
-ProfileName.Text = LocalPlayer.DisplayName
+ProfileName.Text = (LocalPlayer and LocalPlayer.DisplayName) or "Player"
 ProfileName.TextColor3 = Color3.fromRGB(255, 255, 255)
 ProfileName.TextXAlignment = Enum.TextXAlignment.Left
 ProfileName.Font = Enum.Font.GothamBold
@@ -2204,7 +2245,7 @@ TopDivider.BackgroundColor3 = Color3.fromRGB(235, 235, 235)
 TopDivider.BackgroundTransparency = 0.3
 TopDivider.BorderSizePixel = 0
 TopDivider.ZIndex = 6
-TopBar.Parent = ContentArea
+TopDivider.Parent = TopBar
 
 local PageTitleLabel = Instance.new("TextLabel")
 PageTitleLabel.Size = UDim2.new(1, -120, 1, 0)
@@ -2257,7 +2298,7 @@ ReopenBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 ReopenBtn.Font = Enum.Font.GothamBold
 ReopenBtn.TextSize = 12
 ReopenBtn.Visible = false
-ReopenBtn.ZIndex = 10
+ReopenBtn.ZIndex = 999
 ReopenBtn.Parent = ScreenGui
 addCorner(ReopenBtn, 9)
 addStroke(ReopenBtn, Color3.fromRGB(255, 255, 255), 1.6, 0.05)
@@ -3288,4 +3329,6 @@ SearchInput:GetPropertyChangedSignal("Text"):Connect(function()
 end)
 
 setActiveTab("ทั่วไป")
+MainFrame.Visible = true
+ReopenBtn.Visible = false
 KeepMobileTouchControlsHealthy()
