@@ -1,5 +1,5 @@
 --[[
-    SNOW HUB - Mobile Edition (Touch Safe + Auto Shoot Under Auto Mine + Ghost/Zombie & Selected ESP Animal in FOV within Range + Default Range 65 + Default FOV 40px)
+    SNOW HUB - Mobile Edition (Touch Safe + Auto Shoot Under Auto Mine + Ghost/Zombie & Selected ESP Animal + FOV Optional Filter + Default Range 65 + Default FOV 40px)
 ]]
 
 if not getgenv().ProtectedGui then
@@ -899,7 +899,7 @@ local function ScanWorld()
 end
 
 -- ==========================================
--- 5. MOBILE AUTO SHOOT (GHOST/ZOMBIE & SELECTED ESP ANIMALS IN FOV WITHIN RANGE)
+-- 5. MOBILE AUTO SHOOT (GHOST/ZOMBIE & SELECTED ESP ANIMALS + OPTIONAL FOV + RANGE)
 -- ==========================================
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "SnowHubWhiteBorderGui"
@@ -1114,7 +1114,7 @@ local LockedGhostUntil = 0
 local LockedAnimalModel = nil
 local LockedAnimalUntil = 0
 
-local function IsPointInsideFOVAndRange(targetModel, cam, originPos, screenCenter, guiInset, maxRadius, maxRange)
+local function EvaluateTargetCandidate(targetModel, cam, originPos, screenCenter, guiInset, radiusLimit, maxRange, requireFOV)
     local hum = targetModel and targetModel:FindFirstChildOfClass("Humanoid")
     if not targetModel or not targetModel.Parent or (hum and hum.Health <= 0) then
         return nil, nil
@@ -1137,20 +1137,20 @@ local function IsPointInsideFOVAndRange(targetModel, cam, originPos, screenCente
 
     local point2D = Vector2.new(screenPos.X, screenPos.Y)
     local pixelDist = (point2D - screenCenter).Magnitude
+    local pointInset2D = Vector2.new(screenPos.X, screenPos.Y - guiInset.Y)
+    local centerInset = Vector2.new(screenCenter.X, screenCenter.Y - guiInset.Y)
+    local insetPixelDist = (pointInset2D - centerInset).Magnitude
+    local effectivePixelDist = math.min(pixelDist, insetPixelDist)
 
-    if pixelDist > maxRadius then
-        local pointInset2D = Vector2.new(screenPos.X, screenPos.Y - guiInset.Y)
-        local centerInset = Vector2.new(screenCenter.X, screenCenter.Y - guiInset.Y)
-        pixelDist = math.min(pixelDist, (pointInset2D - centerInset).Magnitude)
-        if pixelDist > maxRadius then
-            return nil, nil
-        end
+    if requireFOV and effectivePixelDist > radiusLimit then
+        return nil, nil
     end
 
-    return aimPart, pixelDist
+    local score = requireFOV and effectivePixelDist or worldDist
+    return aimPart, score
 end
 
-local function FindGhostOrZombieInsideFOVAndRange()
+local function FindGhostOrZombieTarget()
     if not Settings.AutoShootGhostZombie then
         LockedGhostModel = nil
         return nil, nil
@@ -1166,12 +1166,13 @@ local function FindGhostOrZombieInsideFOVAndRange()
     local viewportSize = cam.ViewportSize
     local screenCenter = Vector2.new(viewportSize.X * 0.5, viewportSize.Y * 0.5)
     local guiInset = GuiService:GetGuiInset()
-    local maxRadius = Settings.FOVRadius
+    local requireFOV = Settings.ShowFOV
+    local radiusLimit = Settings.FOVRadius
     local maxRange = Settings.ShootRange
     local now = tick()
 
     if LockedGhostModel and now < LockedGhostUntil and IsValidGhostOnlyModel(LockedGhostModel) then
-        local stickyPart = IsPointInsideFOVAndRange(LockedGhostModel, cam, originPos, screenCenter, guiInset, maxRadius * 1.2, maxRange)
+        local stickyPart = EvaluateTargetCandidate(LockedGhostModel, cam, originPos, screenCenter, guiInset, radiusLimit * 1.2, maxRange, requireFOV)
         if stickyPart then
             return LockedGhostModel, stickyPart
         else
@@ -1181,15 +1182,15 @@ local function FindGhostOrZombieInsideFOVAndRange()
 
     local bestTarget = nil
     local bestAimPart = nil
-    local closestPixelDist = maxRadius
+    local bestScore = math.huge
 
     for ghostModel in pairs(TrackedGhostsOnly) do
         if not ghostModel or not ghostModel.Parent or not IsValidGhostOnlyModel(ghostModel) then
             TrackedGhostsOnly[ghostModel] = nil
         else
-            local aimPart, pixelDist = IsPointInsideFOVAndRange(ghostModel, cam, originPos, screenCenter, guiInset, maxRadius, maxRange)
-            if aimPart and pixelDist and pixelDist <= closestPixelDist then
-                closestPixelDist = pixelDist
+            local aimPart, score = EvaluateTargetCandidate(ghostModel, cam, originPos, screenCenter, guiInset, radiusLimit, maxRange, requireFOV)
+            if aimPart and score and score <= bestScore then
+                bestScore = score
                 bestTarget = ghostModel
                 bestAimPart = aimPart
             end
@@ -1204,7 +1205,7 @@ local function FindGhostOrZombieInsideFOVAndRange()
     return bestTarget, bestAimPart
 end
 
-local function FindSelectedESPAnimalInsideFOVAndRange()
+local function FindSelectedESPAnimalTarget()
     if not Settings.AutoShootAnimal or not HasAnyAnimalSelected() then
         LockedAnimalModel = nil
         return nil, nil
@@ -1220,14 +1221,15 @@ local function FindSelectedESPAnimalInsideFOVAndRange()
     local viewportSize = cam.ViewportSize
     local screenCenter = Vector2.new(viewportSize.X * 0.5, viewportSize.Y * 0.5)
     local guiInset = GuiService:GetGuiInset()
-    local maxRadius = Settings.FOVRadius
+    local requireFOV = Settings.ShowFOV
+    local radiusLimit = Settings.FOVRadius
     local maxRange = Settings.ShootRange
     local now = tick()
 
     if LockedAnimalModel and now < LockedAnimalUntil then
         local lockedKey = MatchAnimalKey(LockedAnimalModel.Name:lower())
         if lockedKey and IsValidSelectedAnimalModel(LockedAnimalModel, lockedKey) then
-            local stickyPart = IsPointInsideFOVAndRange(LockedAnimalModel, cam, originPos, screenCenter, guiInset, maxRadius * 1.2, maxRange)
+            local stickyPart = EvaluateTargetCandidate(LockedAnimalModel, cam, originPos, screenCenter, guiInset, radiusLimit * 1.2, maxRange, requireFOV)
             if stickyPart then
                 return LockedAnimalModel, stickyPart
             end
@@ -1237,7 +1239,7 @@ local function FindSelectedESPAnimalInsideFOVAndRange()
 
     local bestAnimal = nil
     local bestAimPart = nil
-    local closestPixelDist = maxRadius
+    local bestScore = math.huge
 
     for animalKey, isEnabled in pairs(SelectedAnimals) do
         if isEnabled and TrackedAnimalsByKey[animalKey] then
@@ -1245,9 +1247,9 @@ local function FindSelectedESPAnimalInsideFOVAndRange()
                 if not IsValidSelectedAnimalModel(animalModel, animalKey) then
                     TrackedAnimalsByKey[animalKey][animalModel] = nil
                 else
-                    local aimPart, pixelDist = IsPointInsideFOVAndRange(animalModel, cam, originPos, screenCenter, guiInset, maxRadius, maxRange)
-                    if aimPart and pixelDist and pixelDist <= closestPixelDist then
-                        closestPixelDist = pixelDist
+                    local aimPart, score = EvaluateTargetCandidate(animalModel, cam, originPos, screenCenter, guiInset, radiusLimit, maxRange, requireFOV)
+                    if aimPart and score and score <= bestScore then
+                        bestScore = score
                         bestAnimal = animalModel
                         bestAimPart = aimPart
                     end
@@ -1265,7 +1267,7 @@ local function FindSelectedESPAnimalInsideFOVAndRange()
 end
 
 local LastShootTick = 0
-local function FireAtLockedTargetInFOV(aimPart)
+local function FireAtTarget(aimPart)
     if not aimPart then return end
     local gun = GetEquippedGun()
     if not gun then return end
@@ -1318,21 +1320,21 @@ RunService.RenderStepped:Connect(function()
         local targetAimPart = nil
 
         if Settings.AutoShootGhostZombie then
-            local _, ghostPart = FindGhostOrZombieInsideFOVAndRange()
+            local _, ghostPart = FindGhostOrZombieTarget()
             if ghostPart then
                 targetAimPart = ghostPart
             end
         end
 
         if not targetAimPart and Settings.AutoShootAnimal then
-            local _, animalPart = FindSelectedESPAnimalInsideFOVAndRange()
+            local _, animalPart = FindSelectedESPAnimalTarget()
             if animalPart then
                 targetAimPart = animalPart
             end
         end
 
         if targetAimPart then
-            FireAtLockedTargetInFOV(targetAimPart)
+            FireAtTarget(targetAimPart)
         end
     end
 end)
@@ -2066,7 +2068,7 @@ local function createAutoShootSubMenu(parent, order)
     dLabel.Size = UDim2.new(1, -110, 0, 16)
     dLabel.Position = UDim2.new(0, 10, 0, 23)
     dLabel.BackgroundTransparency = 1
-    dLabel.Text = "ยิงวิญญาณ/ซอมบี้ หรือสัตว์ที่เปิด ESP ในระยะและวง FOV"
+    dLabel.Text = "ยิงตามระยะที่ตั้งไว้ (เปิด FOV จะกรองเฉพาะในวง FOV)"
     dLabel.TextColor3 = Color3.fromRGB(175, 175, 180)
     dLabel.TextXAlignment = Enum.TextXAlignment.Left
     dLabel.Font = Enum.Font.Gotham
@@ -2134,14 +2136,14 @@ local function createAutoShootSubMenu(parent, order)
     subList.SortOrder = Enum.SortOrder.LayoutOrder
     subList.Parent = subPanel
 
-    createToggle(subPanel, "ยิงวิญญาณ / ซอมบี้", "จับเฉพาะวิญญาณและซอมบี้ในวง FOV และระยะที่ตั้งไว้", Settings.AutoShootGhostZombie, 1, function(val)
+    createToggle(subPanel, "ยิงวิญญาณ / ซอมบี้", "จับเฉพาะวิญญาณและซอมบี้ในระยะที่ตั้งไว้", Settings.AutoShootGhostZombie, 1, function(val)
         Settings.AutoShootGhostZombie = val
         LockedGhostModel = nil
         LockedGhostUntil = 0
         if val then ScanWorld() end
     end)
 
-    createToggle(subPanel, "ยิงสัตว์ที่เปิด ESP ไว้", "จับเฉพาะชนิดสัตว์ที่ติ๊กเปิด ESP ในวง FOV และระยะที่ตั้งไว้", Settings.AutoShootAnimal, 2, function(val)
+    createToggle(subPanel, "ยิงสัตว์ที่เปิด ESP ไว้", "จับเฉพาะชนิดสัตว์ที่ติ๊กเปิด ESP ในระยะที่ตั้งไว้", Settings.AutoShootAnimal, 2, function(val)
         Settings.AutoShootAnimal = val
         LockedAnimalModel = nil
         LockedAnimalUntil = 0
@@ -2375,7 +2377,7 @@ end)
 
 local FOVCard = createCard(GeneralPage, "ตั้งค่าวง FOV (FOV Settings)", 2)
 
-createToggle(FOVCard, "แสดงวง FOV (Show FOV)", "แสดงเส้นวงกลม FOV กึ่งกลางหน้าจอ", false, 1, function(state)
+createToggle(FOVCard, "แสดงวง FOV (Show FOV)", "เปิดเพื่อกรองเฉพาะเป้าในวง FOV / ปิดเพื่อยิงตามระยะอย่างเดียว", false, 1, function(state)
     Settings.ShowFOV = state
     UpdateFOVCircleVisual()
 end)
