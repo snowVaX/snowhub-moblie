@@ -1,5 +1,5 @@
 --[[
-    SNOW HUB - Mobile Edition (Anime Background 138170478754112 + Touch Safe + Auto Shoot Under Auto Mine + Ghost/Zombie & Selected ESP Animal + FOV Optional Filter + Default Range 65 + Default FOV 40px)
+    SNOW HUB - Mobile Edition (Anime Background 103676932045884 + Touch Safe + Auto Shoot Under Auto Mine + Ghost/Zombie & Selected ESP Animal + FOV Optional Filter + Default Range 65 + Default FOV 40px)
 ]]
 
 if not getgenv().ProtectedGui then
@@ -1374,7 +1374,7 @@ MainFrame.Size = UDim2.fromOffset(620, 415)
 MainFrame.AnchorPoint = Vector2.new(0.5, 0.5)
 MainFrame.Position = UDim2.fromScale(0.5, 0.5)
 MainFrame.BackgroundColor3 = Color3.fromRGB(12, 12, 13)
-MainFrame.BackgroundTransparency = 0.12
+MainFrame.BackgroundTransparency = 0.2
 MainFrame.BorderSizePixel = 0
 MainFrame.ClipsDescendants = true
 MainFrame.Active = true
@@ -1383,17 +1383,17 @@ MainFrame.Parent = ScreenGui
 addCorner(MainFrame, 12)
 addStroke(MainFrame, Color3.fromRGB(245, 245, 245), 1.8, 0.05)
 
--- พื้นหลังอนิเมะด้านในหน้าต่างเมนู
+-- พื้นหลังอนิเมะด้านในหน้าต่างเมนู (IMG_3739)
 local BgImage = Instance.new("ImageLabel")
 BgImage.Name = "SnowAnimeBg"
 BgImage.Size = UDim2.fromScale(1, 1)
 BgImage.Position = UDim2.fromScale(0, 0)
-BgImage.BackgroundColor3 = Color3.fromRGB(14, 10, 12)
-BgImage.BackgroundTransparency = 0.2
+BgImage.BackgroundColor3 = Color3.fromRGB(14, 14, 16)
+BgImage.BackgroundTransparency = 0.25
 BgImage.BorderSizePixel = 0
 BgImage.ScaleType = Enum.ScaleType.Crop
-BgImage.ImageTransparency = 0.18
-BgImage.Image = "rbxassetid://138170478754112"
+BgImage.ImageTransparency = 0.12
+BgImage.Image = "rbxassetid://103676932045884"
 BgImage.ZIndex = 2
 BgImage.Parent = MainFrame
 
