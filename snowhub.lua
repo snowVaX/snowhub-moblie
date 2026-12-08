@@ -1393,7 +1393,30 @@ BgImage.BackgroundTransparency = 0
 BgImage.BorderSizePixel = 0
 BgImage.ScaleType = Enum.ScaleType.Crop
 BgImage.ImageTransparency = 0
-BgImage.Image = "rbxassetid://93412740408295"
+local BG_ASSET_ID = "rbxassetid://93412740408295"
+local BG_URL = "" -- ใส่ลิงก์รูปตรง (.jpg/.png) ไว้สำรอง ถ้า Roblox โหลดรูปไม่ขึ้น
+BgImage.Image = BG_ASSET_ID
+
+task.spawn(function()
+    local t0 = tick()
+    while tick() - t0 < 4 and not BgImage.IsLoaded do
+        task.wait(0.2)
+    end
+    print("[SnowHub] BgImage IsLoaded =", BgImage.IsLoaded)
+    if not BgImage.IsLoaded and BG_URL ~= "" then
+        local ok, res = pcall(function()
+            local data = game:HttpGet(BG_URL)
+            writefile("SnowHubBg.jpg", data)
+            return getcustomasset("SnowHubBg.jpg")
+        end)
+        if ok and res then
+            BgImage.Image = res
+            print("[SnowHub] ใช้รูปสำรองจากลิงก์แล้ว")
+        else
+            warn("[SnowHub] โหลดรูปสำรองไม่สำเร็จ:", res)
+        end
+    end
+end)
 BgImage.ZIndex = 3
 BgImage.Parent = MainFrame
 addCorner(BgImage, 12)
