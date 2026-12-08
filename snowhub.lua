@@ -1,5 +1,5 @@
 --[[
-    SNOW HUB - Mobile Edition (Full Script • Anime Background 93412740408295 + Touch Safe + Auto Cook Minigame [Flip Side 1 on Green / Take Side 2 on Green] Above ESP + Auto Shoot Under Auto Mine + Ghost/Zombie Collapsible Priority [Closest / Lowest HP] + FOV Optional Filter + Wall/Obstacle Line-of-Sight Check + Default Range 65 + Default FOV 40px)
+    SNOW HUB - Mobile Edition (Full Script • Anime Background 93412740408295 + Touch Safe + Full Auto Cook Flow [Press E -> Select Meat & Confirm -> Side 1 "ปรุงสุกแล้ว" Flip / Side 2 "ปรุงสุกแล้ว" Take] Above ESP + Auto Shoot Under Auto Mine + Ghost/Zombie Collapsible Priority [Closest / Lowest HP] + FOV Optional Filter + Wall/Obstacle Line-of-Sight Check + Default Range 65 + Default FOV 40px)
 ]]
 
 if not getgenv().ProtectedGui then
@@ -203,29 +203,45 @@ if TouchGuiPlayerGui then
 end
 
 -- ==========================================
--- AUTO COOK MINIGAME SYSTEM
+-- AUTO COOK FULL FLOW (E -> SELECT MEAT & CONFIRM -> MINIGAME)
 -- ==========================================
 local CookStatusText = "สถานะ: ปิดอยู่"
+local LastPressETick = 0
+local LastSelectMeatTick = 0
+local LastConfirmMeatTick = 0
 local LastFlipTick = 0
 local LastTakeTick = 0
-local FlipCooldownDone = false
+local HasFlippedSide1 = false
 
 local function IsGreenColor(color)
     if typeof(color) ~= "Color3" then return false end
-    return color.G > color.R + 0.14 and color.G > color.B + 0.10 and color.G > 0.22
+    return color.G > color.R + 0.08 and color.G > color.B + 0.05 and color.G > 0.16
+end
+
+local function IsCookDoneText(rawStr)
+    local l = tostring(rawStr or ""):lower()
+    return l:find("ปรุงสุกแล้ว", 1, true) ~= nil
+        or l:find("ปรุงสุก", 1, true) ~= nil
+        or l:find("ด้านนี้สุกแล้ว", 1, true) ~= nil
+        or l:find("กลับด้านเร็ว", 1, true) ~= nil
+        or l:find("กำลังจะสุกแล้ว", 1, true) ~= nil
+        or l:find("สุกทั้งคู่แล้ว", 1, true) ~= nil
+        or l:find("สุกแล้ว", 1, true) ~= nil
+        or l:find("พร้อมหยิบ", 1, true) ~= nil
+        or l:find("cooked", 1, true) ~= nil
 end
 
 local function IsInGreenZone(barObj)
     if not barObj or not barObj:IsA("GuiObject") then return false end
 
-    if IsGreenColor(barObj.BackgroundColor3) and barObj.BackgroundTransparency < 0.85 then
+    if IsGreenColor(barObj.BackgroundColor3) and barObj.BackgroundTransparency < 0.9 then
         return true
     end
 
     for _, desc in ipairs(barObj:GetDescendants()) do
-        if desc:IsA("GuiObject") and IsGreenColor(desc.BackgroundColor3) and desc.BackgroundTransparency < 0.85 then
+        if desc:IsA("GuiObject") and IsGreenColor(desc.BackgroundColor3) and desc.BackgroundTransparency < 0.9 then
             return true
-        elseif desc:IsA("ImageLabel") and IsGreenColor(desc.ImageColor3) and desc.ImageTransparency < 0.85 then
+        elseif desc:IsA("ImageLabel") and IsGreenColor(desc.ImageColor3) and desc.ImageTransparency < 0.9 then
             return true
         end
     end
@@ -234,7 +250,7 @@ local function IsInGreenZone(barObj)
     if parent then
         for _, sib in ipairs(parent:GetChildren()) do
             if sib ~= barObj and sib:IsA("GuiObject") then
-                if IsGreenColor(sib.BackgroundColor3) and sib.BackgroundTransparency < 0.85 then
+                if IsGreenColor(sib.BackgroundColor3) and sib.BackgroundTransparency < 0.9 then
                     local barMinX = barObj.AbsolutePosition.X
                     local barMaxX = barObj.AbsolutePosition.X + barObj.AbsoluteSize.X
                     local sibMinX = sib.AbsolutePosition.X
@@ -277,28 +293,52 @@ local function GetBarFillRatio(barObj)
     return ratio
 end
 
+local function ResolveClickableButton(textObj)
+    if not textObj or not textObj.Parent then return nil end
+    if textObj:IsA("GuiButton") then return textObj end
+
+    local curr = textObj.Parent
+    while curr and not curr:IsA("ScreenGui") do
+        if curr:IsA("GuiButton") then
+            return curr
+        end
+        if curr:IsA("GuiObject") and curr.Active and curr.AbsoluteSize.X >= 36 and curr.AbsoluteSize.Y >= 20 then
+            return curr
+        end
+        curr = curr.Parent
+    end
+
+    if textObj:IsA("GuiObject") then
+        return textObj
+    end
+    return nil
+end
+
 local function TriggerGuiButton(btn)
     if not btn or not btn.Parent then return false end
 
     local fired = false
     pcall(function()
         if firesignal and btn:IsA("GuiButton") then
-            for _, sig in ipairs({btn.Activated, btn.MouseButton1Click, btn.MouseButton1Down}) do
+            for _, sig in ipairs({btn.Activated, btn.MouseButton1Click, btn.MouseButton1Down, btn.MouseButton1Up}) do
                 local ok = pcall(function() firesignal(sig) end)
                 if ok then fired = true end
             end
         end
     end)
 
-    if not fired and VirtualInputManager and btn:IsA("GuiObject") then
+    if VirtualInputManager and btn:IsA("GuiObject") then
         pcall(function()
             local absPos = btn.AbsolutePosition
             local absSize = btn.AbsoluteSize
             local cx = absPos.X + absSize.X * 0.5
             local cy = absPos.Y + absSize.Y * 0.5 + GuiService:GetGuiInset().Y
             VirtualInputManager:SendMouseButtonEvent(cx, cy, 0, true, game, 1)
-            task.wait(0.03)
-            VirtualInputManager:SendMouseButtonEvent(cx, cy, 0, false, game, 1)
+            task.delay(0.03, function()
+                pcall(function()
+                    VirtualInputManager:SendMouseButtonEvent(cx, cy, 0, false, game, 1)
+                end)
+            end)
             fired = true
         end)
     end
@@ -306,7 +346,15 @@ local function TriggerGuiButton(btn)
     return fired
 end
 
-local function ScanCookingMinigameUI()
+local function HasZeroQuantity(textStr)
+    local qty = tostring(textStr or ""):match("[xX%*]%s*(%d+)")
+    if qty and tonumber(qty) and tonumber(qty) <= 0 then
+        return true
+    end
+    return false
+end
+
+local function ScanCookingUI()
     local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
     if not playerGui then return nil end
 
@@ -314,44 +362,123 @@ local function ScanCookingMinigameUI()
     local side2Label = nil
     local flipBtn = nil
     local takeBtn = nil
-    local anyCookTextFound = false
+    local confirmBtn = nil
+    local meatCandidates = {}
+    local isMinigame = false
+    local isMeatMenu = false
+    local allLabels = {}
+    local allBars = {}
 
     for _, gui in ipairs(playerGui:GetChildren()) do
         if gui:IsA("ScreenGui") and gui.Enabled and not IsCustomHubGui(gui) then
             for _, desc in ipairs(gui:GetDescendants()) do
-                if desc:IsA("TextLabel") or desc:IsA("TextButton") then
-                    local txt = tostring(desc.Text or "")
-                    local lower = txt:lower()
+                if desc:IsA("GuiObject") and desc.Visible then
+                    if desc:IsA("TextLabel") or desc:IsA("TextButton") then
+                        local rawTxt = tostring(desc.Text or "")
+                        local txt = rawTxt:gsub("^%s+", ""):gsub("%s+$", "")
+                        local lower = txt:lower()
 
-                    if lower:find("การย่าง", 1, true) or lower:find("กำลังย่าง", 1, true) or lower:find("รอด้านนี้สุก", 1, true) then
-                        anyCookTextFound = true
-                    end
+                        table.insert(allLabels, {
+                            Obj = desc,
+                            Text = txt,
+                            Lower = lower,
+                            X = desc.AbsolutePosition.X,
+                            Y = desc.AbsolutePosition.Y
+                        })
 
-                    if lower:find("ด้านที่ 1", 1, true) or lower:find("ด้าน 1", 1, true) then
-                        side1Label = desc
-                        anyCookTextFound = true
-                    elseif lower:find("ด้าน 2", 1, true) or lower:find("ด้านที่ 2", 1, true) then
-                        side2Label = desc
-                        anyCookTextFound = true
-                    end
-
-                    if desc:IsA("GuiButton") then
-                        local trimmed = txt:gsub("%s+", "")
-                        if trimmed:find("กลับด้าน", 1, true) or lower:find("flip", 1, true) then
-                            flipBtn = desc
-                            anyCookTextFound = true
-                        elseif trimmed == "หยิบ" or trimmed:find("หยิบ", 1, true) or lower:find("take", 1, true) or lower:find("collect", 1, true) then
-                            takeBtn = desc
-                            anyCookTextFound = true
+                        if lower:find("การย่าง", 1, true)
+                            or lower:find("กำลังย่าง", 1, true)
+                            or lower:find("รอด้านนี้สุก", 1, true)
+                            or lower:find("สุกทั้งคู่แล้ว", 1, true)
+                            or IsCookDoneText(lower) then
+                            isMinigame = true
                         end
+
+                        local cleanSide = lower:gsub("^[%•%-%*%s]+", "")
+                        if cleanSide == "ด้าน 1" or cleanSide == "ด้านที่ 1" or cleanSide:find("ด้าน 1", 1, true) or cleanSide:find("ด้านที่ 1", 1, true) then
+                            side1Label = desc
+                            isMinigame = true
+                        elseif cleanSide:find("ด้านที่ 2", 1, true) or cleanSide:find("ด้าน 2", 1, true) then
+                            side2Label = desc
+                            isMinigame = true
+                        end
+
+                        local noSpace = txt:gsub("%s+", "")
+                        if noSpace:find("กลับด้าน", 1, true) or lower:find("flip", 1, true) then
+                            flipBtn = ResolveClickableButton(desc)
+                            isMinigame = true
+                        elseif noSpace == "หยิบ" or noSpace:find("หยิบ", 1, true) or lower:find("take", 1, true) or lower:find("collect", 1, true) then
+                            takeBtn = ResolveClickableButton(desc)
+                            isMinigame = true
+                        end
+
+                        if lower:find("ระดับเนื้อย่าง", 1, true)
+                            or lower:find("เลือกเนื้อ", 1, true)
+                            or noSpace == "ยืนยัน"
+                            or lower:find("confirm", 1, true)
+                            or lower:find("cook", 1, true) then
+                            isMeatMenu = true
+                        end
+
+                        if noSpace == "ยืนยัน" or noSpace:find("ยืนยัน", 1, true) or lower == "confirm" or lower == "start" then
+                            local btn = ResolveClickableButton(desc)
+                            if btn then
+                                confirmBtn = btn
+                                isMeatMenu = true
+                            end
+                        end
+
+                        local isMeatWord = lower:find("กวาง", 1, true)
+                            or lower:find("หมูป่า", 1, true)
+                            or lower:find("เนื้อ", 1, true)
+                            or lower:find("ไก่", 1, true)
+                            or lower:find("กระต่าย", 1, true)
+                            or lower:find("meat", 1, true)
+                            or lower:find("venison", 1, true)
+                            or lower:find("pork", 1, true)
+
+                        if isMeatWord and not lower:find("ระดับเนื้อย่าง", 1, true) and not lower:find("เลือกเนื้อ", 1, true) then
+                            local clickable = ResolveClickableButton(desc)
+                            if clickable and not HasZeroQuantity(txt) then
+                                table.insert(meatCandidates, {
+                                    Button = clickable,
+                                    Text = txt,
+                                    Y = desc.AbsolutePosition.Y
+                                })
+                                isMeatMenu = true
+                            end
+                        end
+                    elseif desc.AbsoluteSize.X > 18 and desc.AbsoluteSize.Y >= 4 and desc.AbsoluteSize.Y <= 46 then
+                        table.insert(allBars, {
+                            Obj = desc,
+                            Ratio = GetBarFillRatio(desc),
+                            Green = IsInGreenZone(desc),
+                            X = desc.AbsolutePosition.X,
+                            Y = desc.AbsolutePosition.Y
+                        })
                     end
                 end
             end
         end
     end
 
-    if not anyCookTextFound then
+    if not isMinigame and not isMeatMenu then
         return nil
+    end
+
+    -- Check nearby row labels for x0 quantity on meat items
+    local filteredMeats = {}
+    for _, item in ipairs(meatCandidates) do
+        local zeroQty = HasZeroQuantity(item.Text)
+        for _, lbl in ipairs(allLabels) do
+            if math.abs(lbl.Y - item.Y) <= 18 and HasZeroQuantity(lbl.Text) then
+                zeroQty = true
+                break
+            end
+        end
+        if not zeroQty then
+            table.insert(filteredMeats, item)
+        end
     end
 
     local function extractRowData(lbl)
@@ -359,53 +486,31 @@ local function ScanCookingMinigameUI()
             return { Found = false, Ratio = 0, Green = false, DoneText = false }
         end
 
-        local parent = lbl.Parent
+        local lblY = lbl.AbsolutePosition.Y
         local ratio = 0
         local green = false
-        local doneText = false
+        local doneText = IsCookDoneText(lbl.Text)
 
-        local txtLower = tostring(lbl.Text or ""):lower()
-        if txtLower:find("สุก", 1, true) or txtLower:find("เสร็จ", 1, true) or txtLower:find("พร้อม", 1, true) or txtLower:find("done", 1, true) then
-            doneText = true
-        end
-
-        for _, desc in ipairs(parent:GetDescendants()) do
-            if desc:IsA("TextLabel") and desc ~= lbl then
-                local subTxt = tostring(desc.Text or ""):lower()
-                if subTxt:find("สุก", 1, true) or subTxt:find("เสร็จ", 1, true) or subTxt:find("พร้อม", 1, true) or subTxt:find("done", 1, true) then
+        for _, info in ipairs(allLabels) do
+            if math.abs(info.Y - lblY) <= 26 then
+                if IsCookDoneText(info.Lower) then
                     doneText = true
                 end
-            elseif desc:IsA("GuiObject") and desc.AbsoluteSize.X > 20 and desc.AbsoluteSize.Y >= 4 and desc.AbsoluteSize.Y <= 40 then
-                local r = GetBarFillRatio(desc)
-                if r > ratio then ratio = r end
-                if IsInGreenZone(desc) then green = true end
             end
         end
 
-        if parent.Parent then
-            local lblY = lbl.AbsolutePosition.Y
-            for _, sibling in ipairs(parent.Parent:GetChildren()) do
-                if sibling:IsA("GuiObject") and sibling ~= parent then
-                    local sibY = sibling.AbsolutePosition.Y
-                    if math.abs(sibY - lblY) <= 36 then
-                        if sibling.AbsoluteSize.X > 20 and sibling.AbsoluteSize.Y >= 4 and sibling.AbsoluteSize.Y <= 40 then
-                            local r = GetBarFillRatio(sibling)
-                            if r > ratio then ratio = r end
-                            if IsInGreenZone(sibling) then green = true end
-                        end
-                        for _, sub in ipairs(sibling:GetDescendants()) do
-                            if sub:IsA("GuiObject") and sub.AbsoluteSize.X > 20 and sub.AbsoluteSize.Y >= 4 and sub.AbsoluteSize.Y <= 40 then
-                                local r = GetBarFillRatio(sub)
-                                if r > ratio then ratio = r end
-                                if IsInGreenZone(sub) then green = true end
-                            end
-                        end
-                    end
+        for _, barInfo in ipairs(allBars) do
+            if math.abs(barInfo.Y - lblY) <= 26 then
+                if barInfo.Ratio > ratio then
+                    ratio = barInfo.Ratio
+                end
+                if barInfo.Green then
+                    green = true
                 end
             end
         end
 
-        if ratio >= 0.96 then
+        if ratio >= 0.95 then
             green = true
         end
 
@@ -413,56 +518,178 @@ local function ScanCookingMinigameUI()
     end
 
     return {
+        Mode = isMinigame and "Minigame" or "MeatMenu",
         Side1 = extractRowData(side1Label),
         Side2 = extractRowData(side2Label),
         FlipBtn = flipBtn,
-        TakeBtn = takeBtn
+        TakeBtn = takeBtn,
+        MeatCandidates = filteredMeats,
+        ConfirmBtn = confirmBtn
     }
 end
 
-local function RunAutoCookMinigame()
+local function TryInteractNearFire()
+    local char = LocalPlayer.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if not root then return false end
+
+    local now = tick()
+    if now - LastPressETick < 0.75 then return false end
+    LastPressETick = now
+
+    local nearestPrompt = nil
+    local nearestDist = 16
+
+    pcall(function()
+        for _, desc in ipairs(Workspace:GetDescendants()) do
+            if desc:IsA("ProximityPrompt") and desc.Enabled then
+                local parent = desc.Parent
+                local part = nil
+                if parent and parent:IsA("BasePart") then
+                    part = parent
+                elseif parent and parent:IsA("Model") then
+                    part = parent.PrimaryPart or parent:FindFirstChildWhichIsA("BasePart", true)
+                elseif parent and parent.Parent then
+                    part = parent.Parent:IsA("BasePart") and parent.Parent or parent.Parent:FindFirstChildWhichIsA("BasePart", true)
+                end
+
+                if part then
+                    local dist = (root.Position - part.Position).Magnitude
+                    if dist <= nearestDist then
+                        local chainName = ""
+                        local curr = desc.Parent
+                        for _ = 1, 4 do
+                            if curr and curr ~= Workspace then
+                                chainName = chainName .. " " .. curr.Name:lower()
+                                curr = curr.Parent
+                            end
+                        end
+                        if chainName:find("cook", 1, true)
+                            or chainName:find("grill", 1, true)
+                            or chainName:find("fire", 1, true)
+                            or chainName:find("camp", 1, true)
+                            or chainName:find("ย่าง", 1, true)
+                            or chainName:find("เตา", 1, true)
+                            or tostring(desc.ActionText or ""):lower():find("ย่าง", 1, true)
+                            or tostring(desc.ActionText or ""):lower():find("cook", 1, true)
+                            or tostring(desc.ObjectText or ""):lower():find("ย่าง", 1, true) then
+                            nearestDist = dist
+                            nearestPrompt = desc
+                        end
+                    end
+                end
+            end
+        end
+    end)
+
+    if nearestPrompt then
+        pcall(function()
+            if fireproximityprompt then
+                fireproximityprompt(nearestPrompt)
+            else
+                nearestPrompt:InputHoldBegin()
+                task.delay(0.08, function()
+                    pcall(function() nearestPrompt:InputHoldEnd() end)
+                end)
+            end
+        end)
+        return true
+    end
+
+    if VirtualInputManager then
+        pcall(function()
+            VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.E, false, game)
+            task.delay(0.06, function()
+                pcall(function()
+                    VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.E, false, game)
+                end)
+            end)
+        end)
+        return true
+    end
+
+    return false
+end
+
+local function RunAutoCookFlow()
     if not Settings.AutoCook then
         CookStatusText = "สถานะ: ปิดอยู่"
         return
     end
 
-    local uiData = ScanCookingMinigameUI()
+    local uiData = ScanCookingUI()
+    local now = tick()
+
+    -- Step 0: No menu yet -> press E near fire to open meat selection
     if not uiData then
-        FlipCooldownDone = false
-        CookStatusText = "สถานะ: รอเปิดหน้าต่างย่าง"
+        HasFlippedSide1 = false
+        CookStatusText = "สถานะ: กด E หน้าเตาไฟเพื่อเปิดเมนูเลือกเนื้อ"
+        TryInteractNearFire()
         return
     end
 
-    local now = tick()
+    -- Step 1: Meat selection menu -> pick available meat and press confirm
+    if uiData.Mode == "MeatMenu" then
+        HasFlippedSide1 = false
+        local pickedMeat = uiData.MeatCandidates and uiData.MeatCandidates[1] or nil
+        if pickedMeat and pickedMeat.Button and pickedMeat.Button.Visible then
+            CookStatusText = "สถานะ: เลือกเนื้อ (" .. tostring(pickedMeat.Text) .. ") แล้วกดยืนยัน"
+            if now - LastSelectMeatTick >= 0.35 then
+                LastSelectMeatTick = now
+                TriggerGuiButton(pickedMeat.Button)
+            end
+            task.delay(0.18, function()
+                if Settings.AutoCook and uiData.ConfirmBtn and uiData.ConfirmBtn.Visible and (tick() - LastConfirmMeatTick >= 0.35) then
+                    LastConfirmMeatTick = tick()
+                    TriggerGuiButton(uiData.ConfirmBtn)
+                end
+            end)
+        elseif uiData.ConfirmBtn and uiData.ConfirmBtn.Visible then
+            CookStatusText = "สถานะ: กดยืนยันเริ่มย่าง"
+            if now - LastConfirmMeatTick >= 0.35 then
+                LastConfirmMeatTick = now
+                TriggerGuiButton(uiData.ConfirmBtn)
+            end
+        else
+            CookStatusText = "สถานะ: เปิดเมนูเลือกเนื้อแล้ว • รอปุ่มยืนยัน"
+        end
+        return
+    end
+
+    -- Step 2: Minigame active -> Side 1 green ("ปรุงสุกแล้ว") => Flip; Side 2 green ("ปรุงสุกแล้ว") => Take
     local side1Ready = uiData.Side1.Found and (uiData.Side1.Green or uiData.Side1.DoneText)
     local side2Ready = uiData.Side2.Found and (uiData.Side2.Green or uiData.Side2.DoneText)
 
+    if HasFlippedSide1 and uiData.Side2.Found and uiData.Side2.Ratio > 0.05 and not side2Ready and not side1Ready then
+        HasFlippedSide1 = false
+    end
+
     if side2Ready and uiData.TakeBtn and uiData.TakeBtn.Visible then
-        CookStatusText = string.format("สถานะ: หลอด 2 ถึงเขียว (%d%%) -> หยิบ", math.floor(uiData.Side2.Ratio * 100 + 0.5))
-        if now - LastTakeTick >= 0.35 then
+        CookStatusText = string.format("สถานะ: หลอด 2 ปรุงสุกแล้ว (%d%%) -> กดหยิบ", math.floor(uiData.Side2.Ratio * 100 + 0.5))
+        if now - LastTakeTick >= 0.25 then
             LastTakeTick = now
+            HasFlippedSide1 = false
             TriggerGuiButton(uiData.TakeBtn)
         end
         return
     end
 
-    if side1Ready and not FlipCooldownDone and uiData.FlipBtn and uiData.FlipBtn.Visible then
-        CookStatusText = string.format("สถานะ: หลอด 1 ถึงเขียว (%d%%) -> กลับด้าน", math.floor(uiData.Side1.Ratio * 100 + 0.5))
-        if now - LastFlipTick >= 0.45 then
+    if side1Ready and not HasFlippedSide1 and uiData.FlipBtn and uiData.FlipBtn.Visible then
+        CookStatusText = string.format("สถานะ: หลอด 1 ปรุงสุกแล้ว (%d%%) -> กดกลับด้าน", math.floor(uiData.Side1.Ratio * 100 + 0.5))
+        if now - LastFlipTick >= 0.30 then
             LastFlipTick = now
-            FlipCooldownDone = true
+            HasFlippedSide1 = true
             TriggerGuiButton(uiData.FlipBtn)
         end
         return
     end
 
     if uiData.Side1.Found and not side1Ready then
-        FlipCooldownDone = false
-        CookStatusText = string.format("สถานะ: รอหลอด 1 ถึงเขียว (%d%%)", math.floor(uiData.Side1.Ratio * 100 + 0.5))
+        CookStatusText = string.format("สถานะ: มินิเกม • รอหลอด 1 ถึงจุดเขียว (%d%%)", math.floor(uiData.Side1.Ratio * 100 + 0.5))
     elseif uiData.Side2.Found and not side2Ready then
-        CookStatusText = string.format("สถานะ: รอหลอด 2 ถึงเขียว (%d%%)", math.floor(uiData.Side2.Ratio * 100 + 0.5))
+        CookStatusText = string.format("สถานะ: มินิเกม • รอหลอด 2 ถึงจุดเขียว (%d%%)", math.floor(uiData.Side2.Ratio * 100 + 0.5))
     else
-        CookStatusText = "สถานะ: กำลังติดตามหลอดย่าง"
+        CookStatusText = "สถานะ: มินิเกม • รอจังหวะปรุงสุกแล้ว"
     end
 end
 
@@ -1700,7 +1927,7 @@ RunService.RenderStepped:Connect(function()
     if Settings.NoSanityDrain then ApplyNoSanityDrain() end
     if Settings.AutoChopTree or Settings.AutoMineRock then RunAutoGather() end
     if Settings.AutoCook then
-        RunAutoCookMinigame()
+        RunAutoCookFlow()
         if CookStatusLabelRef and CookStatusLabelRef.Parent then
             CookStatusLabelRef.Text = CookStatusText
         end
@@ -1841,7 +2068,7 @@ BrandBadge.Position = UDim2.new(0, 2, 0.5, -16)
 BrandBadge.BackgroundColor3 = Color3.fromRGB(24, 24, 26)
 BrandBadge.BackgroundTransparency = 0.25
 BrandBadge.ZIndex = 6
-BrandBadge.Parent = BrandFrame
+BrandFrame.Parent = BrandFrame
 addCorner(BrandBadge, 8)
 addStroke(BrandBadge, Color3.fromRGB(235, 235, 235), 1.2, 0.15)
 
@@ -2964,19 +3191,19 @@ local CookCard = createCard(CookPage, "มินิเกมทำอาหา�
 local _, _, cookDescRef = createToggle(
     CookCard,
     "ทำอาหารออโต้ (Auto Cook Minigame)",
-    "หลอด 1 ถึงเขียว -> กดกลับด้าน | หลอด 2 ถึงเขียว -> กดหยิบ",
+    "กด E -> เลือกเนื้อ & ยืนยัน -> หลอด 1 ปรุงสุกแล้วกลับด้าน -> หลอด 2 ปรุงสุกแล้วหยิบ",
     false,
     1,
     function(state)
         Settings.AutoCook = state
-        FlipCooldownDone = false
+        HasFlippedSide1 = false
         if not state then
             CookStatusText = "สถานะ: ปิดอยู่"
             if CookStatusLabelRef and CookStatusLabelRef.Parent then
                 CookStatusLabelRef.Text = CookStatusText
             end
         else
-            CookStatusText = "สถานะ: รอเปิดหน้าต่างย่าง"
+            CookStatusText = "สถานะ: กด E หน้าเตาไฟเพื่อเปิดเมนูเลือกเนื้อ"
             if CookStatusLabelRef and CookStatusLabelRef.Parent then
                 CookStatusLabelRef.Text = CookStatusText
             end
