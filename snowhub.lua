@@ -190,10 +190,6 @@ local LangData = {
         VisualCard = "สถานะผู้เล่นและการมองเห็น (Player & Visuals)",
         SanityTitle = "สติไม่ลด (No Sanity Drain)",
         SanityDesc = "ล็อกค่า SANITY ไม่ให้ลดลงระหว่างเล่น",
-        StaminaTitle = "สเตมิน่าไม่ลด (No Stamina Drain)",
-        StaminaDesc = "วิ่งได้ไม่จำกัด ไม่ให้ค่าแรงวิ่งลดลง",
-        DumpTitle = "เก็บข้อมูลสติ/สเตมิน่า (Dump)",
-        DumpDesc = "กดแล้วคัดลอกข้อมูลไว้ในคลิปบอร์ด ส่งให้ผู้ช่วยดู",
         NoFogTitle = "หมอก (No Fog)",
         NoFogDesc = "เปิดเพื่อปิดหมอกและเอฟเฟกต์ฟุ้งในฉาก / ปิดเพื่อคืนค่าเดิม",
         FullbrightTitle = "Fullbright (กลางคืนสว่าง)",
@@ -255,10 +251,6 @@ local LangData = {
         VisualCard = "Player & Visuals",
         SanityTitle = "No Sanity Drain",
         SanityDesc = "Keep SANITY locked while playing",
-        StaminaTitle = "No Stamina Drain",
-        StaminaDesc = "Sprint without losing stamina",
-        DumpTitle = "Dump sanity/stamina info",
-        DumpDesc = "Copies debug info to clipboard to send for help",
         NoFogTitle = "No Fog",
         NoFogDesc = "Remove fog and haze / restore original lighting",
         FullbrightTitle = "Fullbright",
@@ -431,7 +423,6 @@ local Settings = {
     ESP_Treasure = false,
     ShowDistance = true,
     NoSanityDrain = false,
-    NoStaminaDrain = false,
     NoFog = false,
     Fullbright = false,
     ShowAnimeBg = true,
@@ -705,6 +696,18 @@ local function LockStatGuiBars()
                 and not obj:FindFirstAncestor("TouchGui")
                 and not obj:FindFirstAncestor("TouchControlGui")
                 and not IsCustomHubGui(obj) then
+                if obj:IsA("GuiObject") then
+                    local key = "Sanity_bar_" .. tostring(obj:GetDebugId())
+                    local curScale = obj.Size.X.Scale
+                    if curScale > 0 and curScale < 1 then
+                        local maxScale = MaxStatByHolder[key] or 1
+                        if curScale > maxScale then maxScale = curScale end
+                        MaxStatByHolder[key] = maxScale
+                        if curScale < maxScale then
+                            obj.Size = UDim2.new(maxScale, obj.Size.X.Offset, obj.Size.Y.Scale, obj.Size.Y.Offset)
+                        end
+                    end
+                end
                 if obj:IsA("TextLabel") or obj:IsA("TextButton") then
                     local prefix, curStr, maxStr, suffix = tostring(obj.Text or ""):match("^(.-)(%d+)%s*/%s*(%d+)(.-)$")
                     if curStr and maxStr and tonumber(curStr) < tonumber(maxStr) then
@@ -738,89 +741,6 @@ local function TrySanityRemotes()
             end)
         end
     end
-end
-
--- ==========================================
--- GC SCAN: ล็อกค่าที่เก็บในตัวแปรของสคริปต์เกม (ถ้า executor รองรับ getgc)
--- ==========================================
-local GcKeyList = {
-    {"Sanity", "stat", "sanity"}, {"sanity", "stat", "sanity"},
-    {"CurrentSanity", "stat", "sanity"}, {"currentSanity", "stat", "sanity"},
-    {"SanityDrain", "drain", "sanity"}, {"sanityDrain", "drain", "sanity"},
-    {"SanityDrainRate", "drain", "sanity"}, {"sanityDrainRate", "drain", "sanity"},
-    {"Stamina", "stat", "stamina"}, {"stamina", "stat", "stamina"},
-    {"CurrentStamina", "stat", "stamina"}, {"currentStamina", "stat", "stamina"},
-    {"StaminaDrain", "drain", "stamina"}, {"staminaDrain", "drain", "stamina"},
-    {"StaminaDrainRate", "drain", "stamina"}, {"staminaDrainRate", "drain", "stamina"},
-    {"SprintDrain", "drain", "stamina"}, {"sprintDrain", "drain", "stamina"}
-}
-local GcMaxKeys = {
-    sanity = {"MaxSanity", "maxSanity"},
-    stamina = {"MaxStamina", "maxStamina"}
-}
-local GcHits = {}
-local GcSeen = {}
-local LastGcScan = 0
-
-local function GcGroupEnabled(group)
-    if group == "sanity" then return Settings.NoSanityDrain end
-    return Settings.NoStaminaDrain
-end
-
-local function EnforceGcHits()
-    for i = #GcHits, 1, -1 do
-        local hit = GcHits[i]
-        if GcGroupEnabled(hit.group) then
-            local v = rawget(hit.t, hit.key)
-            if type(v) == "number" then
-                if hit.kind == "drain" then
-                    if v ~= 0 then pcall(rawset, hit.t, hit.key, 0) end
-                else
-                    if v > hit.max then
-                        hit.max = v
-                    elseif v < hit.max then
-                        pcall(rawset, hit.t, hit.key, hit.max)
-                    end
-                end
-            end
-        end
-    end
-end
-
-local function ScanGcStats()
-    if not getgc then return end
-    if not (Settings.NoSanityDrain or Settings.NoStaminaDrain) then return end
-    local now = tick()
-    if now - LastGcScan < 2 then return end
-    LastGcScan = now
-    if #GcHits > 400 then return end
-
-    pcall(function()
-        for _, t in ipairs(getgc(true)) do
-            if type(t) == "table" then
-                for _, entry in ipairs(GcKeyList) do
-                    local key, kind, group = entry[1], entry[2], entry[3]
-                    if GcGroupEnabled(group) then
-                        local v = rawget(t, key)
-                        if type(v) == "number" and not (GcSeen[t] and GcSeen[t][key]) then
-                            local maxv = nil
-                            if kind == "stat" then
-                                for _, mk in ipairs(GcMaxKeys[group]) do
-                                    local m = rawget(t, mk)
-                                    if type(m) == "number" and m > 0 then maxv = m break end
-                                end
-                                maxv = maxv or ((v > 1) and math.max(v, 100) or 1)
-                            end
-                            GcSeen[t] = GcSeen[t] or {}
-                            GcSeen[t][key] = true
-                            table.insert(GcHits, {t = t, key = key, kind = kind, group = group, max = maxv})
-                            if #GcHits > 400 then return end
-                        end
-                    end
-                end
-            end
-        end
-    end)
 end
 
 local LastSanityApply = 0
@@ -859,7 +779,6 @@ local function ApplyNoSanityDrain()
 
     -- บังคับค่าทุกครั้งที่ถูกเรียก (ทุกเฟรม)
     EnforceSanityCache()
-    EnforceGcHits()
 
     local nowApply = tick()
     if nowApply - LastSanityApply < 0.5 then return end
@@ -869,266 +788,9 @@ local function ApplyNoSanityDrain()
     if scanRep then LastSanityRepScan = nowApply end
 
     pcall(ScanSanityTargets, scanRep)
-    ScanGcStats()
     EnforceSanityCache()
     LockStatGuiBars()
     TrySanityRemotes()
-end
-
--- ==========================================
--- STAMINA LOCK SYSTEM (สเตมิน่าไม่ลดตอนวิ่ง)
--- ==========================================
-local function IsStaminaName(name)
-    if type(name) ~= "string" then return false end
-    local lower = name:lower()
-    return lower:find("stamina", 1, true) ~= nil
-        or lower:find("stemina", 1, true) ~= nil
-        or lower:find("endurance", 1, true) ~= nil
-        or lower:find("sprint", 1, true) ~= nil
-        or lower:find("energy", 1, true) ~= nil
-        or lower:find("วิ่ง", 1, true) ~= nil
-        or lower:find("พลังงาน", 1, true) ~= nil
-        or lower:find("สเตมิน่า", 1, true) ~= nil
-end
-
-local function IsStaminaBarName(name)
-    if type(name) ~= "string" then return false end
-    local lower = name:lower()
-    return lower:find("stamina", 1, true) ~= nil
-        or lower:find("stemina", 1, true) ~= nil
-        or lower:find("สเตมิน่า", 1, true) ~= nil
-end
-
-local function ClassifyStaminaName(name)
-    if tostring(name):lower():find("cost", 1, true) then return "drain" end
-    return ClassifySanityName(name)
-end
-
-local StaminaValueCache = {}
-local StaminaDrainValueCache = {}
-local StaminaAttrCache = {}
-local StaminaDrainAttrCache = {}
-local StaminaHooked = {}
-local LastStaminaApply = 0
-local LastStaminaRepScan = 0
-
-local function FindStaminaSiblingMax(valObj)
-    local parent = valObj.Parent
-    if not parent then return nil end
-    for _, sib in ipairs(parent:GetChildren()) do
-        if sib ~= valObj and (sib:IsA("NumberValue") or sib:IsA("IntValue")) and IsStaminaName(sib.Name)
-            and ClassifyStaminaName(sib.Name) == "max" and tonumber(sib.Value) and sib.Value > 0 then
-            return sib.Value
-        end
-    end
-    return nil
-end
-
-local function RegisterStaminaValue(valObj)
-    if not valObj or not valObj.Parent then return end
-    if not (valObj:IsA("IntValue") or valObj:IsA("NumberValue")) then return end
-    if StaminaValueCache[valObj] or StaminaDrainValueCache[valObj] then return end
-
-    local kind = ClassifyStaminaName(valObj.Name)
-    if kind == "drain" then
-        StaminaDrainValueCache[valObj] = true
-        pcall(function() valObj.Value = 0 end)
-        pcall(function()
-            valObj:GetPropertyChangedSignal("Value"):Connect(function()
-                if Settings.NoStaminaDrain and valObj.Value ~= 0 then
-                    pcall(function() valObj.Value = 0 end)
-                end
-            end)
-        end)
-    elseif kind == "stat" then
-        local maxv = FindStaminaSiblingMax(valObj) or GuessMax(valObj.Value, valObj:IsA("IntValue"))
-        StaminaValueCache[valObj] = maxv
-        if valObj.Value < maxv then
-            pcall(function() valObj.Value = maxv end)
-        end
-        if not StaminaHooked[valObj] then
-            StaminaHooked[valObj] = true
-            pcall(function()
-                valObj:GetPropertyChangedSignal("Value"):Connect(function()
-                    if Settings.NoStaminaDrain and valObj.Parent then
-                        local m = StaminaValueCache[valObj]
-                        if m and tonumber(valObj.Value) and valObj.Value < m then
-                            pcall(function() valObj.Value = m end)
-                        end
-                    end
-                end)
-            end)
-        end
-    end
-end
-
-local function RegisterStaminaAttributes(inst)
-    if not inst then return end
-    pcall(function()
-        local attrs = inst:GetAttributes()
-        local maxCandidate = nil
-        for attrName, attrVal in pairs(attrs) do
-            if IsStaminaName(attrName) and typeof(attrVal) == "number"
-                and ClassifyStaminaName(attrName) == "max" and attrVal > 0 then
-                maxCandidate = attrVal
-            end
-        end
-
-        for attrName, attrVal in pairs(attrs) do
-            if IsStaminaName(attrName) and typeof(attrVal) == "number" then
-                local kind = ClassifyStaminaName(attrName)
-                if kind == "drain" then
-                    StaminaDrainAttrCache[inst] = StaminaDrainAttrCache[inst] or {}
-                    if not StaminaDrainAttrCache[inst][attrName] then
-                        StaminaDrainAttrCache[inst][attrName] = true
-                        inst:SetAttribute(attrName, 0)
-                        inst:GetAttributeChangedSignal(attrName):Connect(function()
-                            if Settings.NoStaminaDrain and inst:GetAttribute(attrName) ~= 0 then
-                                pcall(function() inst:SetAttribute(attrName, 0) end)
-                            end
-                        end)
-                    end
-                elseif kind == "stat" then
-                    StaminaAttrCache[inst] = StaminaAttrCache[inst] or {}
-                    if not StaminaAttrCache[inst][attrName] then
-                        local maxv = maxCandidate or GuessMax(attrVal, attrVal % 1 == 0)
-                        StaminaAttrCache[inst][attrName] = maxv
-                        if attrVal < maxv then
-                            inst:SetAttribute(attrName, maxv)
-                        end
-                        inst:GetAttributeChangedSignal(attrName):Connect(function()
-                            if not Settings.NoStaminaDrain then return end
-                            local rec = StaminaAttrCache[inst]
-                            local m = rec and rec[attrName]
-                            local v = inst:GetAttribute(attrName)
-                            if m and typeof(v) == "number" and v < m then
-                                pcall(function() inst:SetAttribute(attrName, m) end)
-                            end
-                        end)
-                    end
-                end
-            end
-        end
-    end)
-end
-
-local function EnforceStaminaCache()
-    for obj, maxv in pairs(StaminaValueCache) do
-        if obj.Parent then
-            local ok, v = pcall(function() return obj.Value end)
-            if ok and tonumber(v) then
-                if v > maxv then
-                    StaminaValueCache[obj] = v
-                elseif v < maxv then
-                    pcall(function() obj.Value = maxv end)
-                end
-            end
-        else
-            StaminaValueCache[obj] = nil
-        end
-    end
-
-    for obj in pairs(StaminaDrainValueCache) do
-        if obj.Parent then
-            pcall(function()
-                if obj.Value ~= 0 then obj.Value = 0 end
-            end)
-        else
-            StaminaDrainValueCache[obj] = nil
-        end
-    end
-
-    for inst, attrs in pairs(StaminaAttrCache) do
-        if inst.Parent then
-            for name, maxv in pairs(attrs) do
-                local v = inst:GetAttribute(name)
-                if typeof(v) == "number" then
-                    if v > maxv then
-                        attrs[name] = v
-                    elseif v < maxv then
-                        pcall(function() inst:SetAttribute(name, maxv) end)
-                    end
-                end
-            end
-        else
-            StaminaAttrCache[inst] = nil
-        end
-    end
-
-    for inst, attrs in pairs(StaminaDrainAttrCache) do
-        if inst.Parent then
-            for name in pairs(attrs) do
-                if inst:GetAttribute(name) ~= 0 then
-                    pcall(function() inst:SetAttribute(name, 0) end)
-                end
-            end
-        else
-            StaminaDrainAttrCache[inst] = nil
-        end
-    end
-end
-
-local function LockStaminaGuiBars()
-    local playerGui = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
-    if not playerGui then return end
-
-    pcall(function()
-        for _, obj in ipairs(playerGui:GetDescendants()) do
-            if IsStaminaBarName(obj.Name)
-                and not obj:FindFirstAncestor("TouchGui")
-                and not obj:FindFirstAncestor("TouchControlGui")
-                and not IsCustomHubGui(obj) then
-                if obj:IsA("TextLabel") or obj:IsA("TextButton") then
-                    local prefix, curStr, maxStr, suffix = tostring(obj.Text or ""):match("^(.-)(%d+)%s*/%s*(%d+)(.-)$")
-                    if curStr and maxStr and tonumber(curStr) < tonumber(maxStr) then
-                        obj.Text = prefix .. maxStr .. "/" .. maxStr .. suffix
-                    end
-                end
-            end
-        end
-    end)
-end
-
-local function ScanStaminaTargets(scanReplicated)
-    local function scanRoot(rootObj)
-        if not rootObj then return end
-        RegisterStaminaAttributes(rootObj)
-        for _, desc in ipairs(rootObj:GetDescendants()) do
-            if IsStaminaName(desc.Name) then
-                if desc:IsA("IntValue") or desc:IsA("NumberValue") then
-                    RegisterStaminaValue(desc)
-                end
-                RegisterStaminaAttributes(desc)
-            elseif desc:IsA("Humanoid") then
-                RegisterStaminaAttributes(desc)
-            end
-        end
-    end
-
-    scanRoot(LocalPlayer)
-    scanRoot(LocalPlayer and LocalPlayer.Character)
-    if scanReplicated and ReplicatedStorage then
-        pcall(function() scanRoot(ReplicatedStorage) end)
-    end
-end
-
-local function ApplyNoStaminaDrain()
-    if not Settings.NoStaminaDrain then return end
-
-    EnforceStaminaCache()
-    EnforceGcHits()
-
-    local nowApply = tick()
-    if nowApply - LastStaminaApply < 0.5 then return end
-    LastStaminaApply = nowApply
-
-    local scanRep = (nowApply - LastStaminaRepScan) >= 2
-    if scanRep then LastStaminaRepScan = nowApply end
-
-    pcall(ScanStaminaTargets, scanRep)
-    ScanGcStats()
-    EnforceStaminaCache()
-    LockStaminaGuiBars()
 end
 
 -- ==========================================
@@ -1327,16 +989,13 @@ RunService.Heartbeat:Connect(function()
     if Settings.NoSanityDrain then
         ApplyNoSanityDrain()
     end
-    if Settings.NoStaminaDrain then
-        ApplyNoStaminaDrain()
-    end
 end)
 
 task.spawn(function()
     while task.wait(0.25) do
         KeepMobileTouchControlsHealthy()
         if Settings.NoFog then ApplyNoFog() end
-        if Settings.NoSanityDrain then ApplyNoSanityDrain() end if Settings.NoStaminaDrain then ApplyNoStaminaDrain() end
+        if Settings.NoSanityDrain then ApplyNoSanityDrain() end
     end
 end)
 
@@ -1346,7 +1005,7 @@ if LocalPlayer then
         KeepMobileTouchControlsHealthy()
         if Settings.Fullbright then ApplyNightFullbright() end
         if Settings.NoFog then ApplyNoFog() end
-        if Settings.NoSanityDrain then ApplyNoSanityDrain() end if Settings.NoStaminaDrain then ApplyNoStaminaDrain() end
+        if Settings.NoSanityDrain then ApplyNoSanityDrain() end
     end)
 end
 
@@ -2194,7 +1853,7 @@ RunService.RenderStepped:Connect(function()
     updateBucket(ActiveESP.Ghost)
     updateBucket(ActiveESP.Treasure)
 
-    if Settings.NoSanityDrain then ApplyNoSanityDrain() end if Settings.NoStaminaDrain then ApplyNoStaminaDrain() end
+    if Settings.NoSanityDrain then ApplyNoSanityDrain() end
     if Settings.AutoChopTree or Settings.AutoMineRock then RunAutoGather() end
 
     local equippedGun = GetEquippedGun()
@@ -2625,7 +2284,6 @@ CloseBtn.MouseButton1Click:Connect(function()
     Settings.AutoChopTree = false
     Settings.AutoMineRock = false
     Settings.NoSanityDrain = false
-    Settings.NoStaminaDrain = false
     Settings.NoFog = false
     Settings.Fullbright = false
     Settings.ESP_Ghost = false
@@ -3763,85 +3421,6 @@ createToggle(LocationCard, "DistTitle", "DistDesc", true, 4, function(state)
     Settings.ShowDistance = state
 end)
 
--- ==========================================
--- DUMP: เก็บชื่อ Value / Attribute / GUI ของสติและสเตมิน่า เพื่อส่งให้ผู้ช่วยดู
--- ==========================================
-local function DumpStatInfo()
-    local lines = {}
-    local function add(s)
-        table.insert(lines, s)
-    end
-
-    add("== SNOW HUB DUMP ==")
-    add("getgc=" .. tostring(getgc ~= nil) .. " getconnections=" .. tostring(getconnections ~= nil) .. " setclipboard=" .. tostring(setclipboard ~= nil))
-    add("GC hits=" .. tostring(#GcHits))
-    for i, hit in ipairs(GcHits) do
-        if i > 20 then break end
-        add(string.format("  gc %s.%s (%s) = %s", hit.group, hit.key, hit.kind, tostring(rawget(hit.t, hit.key))))
-    end
-
-    local function dumpAttrs(inst, label)
-        if not inst then return end
-        pcall(function()
-            for name, val in pairs(inst:GetAttributes()) do
-                add(string.format("ATTR %s.%s = %s", label, name, tostring(val)))
-            end
-        end)
-    end
-
-    local char = LocalPlayer and LocalPlayer.Character
-    dumpAttrs(LocalPlayer, "Player")
-    dumpAttrs(char, "Character")
-    dumpAttrs(char and char:FindFirstChildOfClass("Humanoid"), "Humanoid")
-
-    local function dumpValues(root, label)
-        if not root then return end
-        local n = 0
-        pcall(function()
-            for _, d in ipairs(root:GetDescendants()) do
-                if d:IsA("ValueBase") and n < 80 then
-                    n += 1
-                    add(string.format("VALUE %s: %s [%s] = %s", label, d:GetFullName(), d.ClassName, tostring(d.Value)))
-                end
-            end
-        end)
-    end
-    dumpValues(LocalPlayer, "Player")
-    dumpValues(char, "Character")
-
-    local playerGui = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
-    if playerGui then
-        local n = 0
-        pcall(function()
-            for _, d in ipairs(playerGui:GetDescendants()) do
-                if (IsSanityName(d.Name) or IsStaminaName(d.Name)) and not IsCustomHubGui(d) and n < 60 then
-                    n += 1
-                    local extra = ""
-                    if d:IsA("GuiObject") then
-                        extra = " size=" .. tostring(d.Size) .. " abs=" .. tostring(d.AbsoluteSize)
-                    end
-                    if d:IsA("TextLabel") or d:IsA("TextButton") then
-                        extra = extra .. " text=" .. tostring(d.Text)
-                    end
-                    add("GUI " .. d:GetFullName() .. " [" .. d.ClassName .. "]" .. extra)
-                end
-            end
-        end)
-    end
-
-    local text = table.concat(lines, "\n")
-    pcall(function() print(text) end)
-    pcall(function() if setclipboard then setclipboard(text) end end)
-    pcall(function() if writefile then writefile("SnowHub_Dump.txt", text) end end)
-    pcall(function()
-        game:GetService("StarterGui"):SetCore("SendNotification", {
-            Title = "SNOW HUB",
-            Text = "Dump copied (clipboard / SnowHub_Dump.txt)",
-            Duration = 5
-        })
-    end)
-end
-
 local VisualCard = createCard(PlayerPage, "VisualCard", 1)
 
 createToggle(VisualCard, "SanityTitle", "SanityDesc", false, 1, function(state)
@@ -3849,30 +3428,12 @@ createToggle(VisualCard, "SanityTitle", "SanityDesc", false, 1, function(state)
     if state then ApplyNoSanityDrain() end
 end)
 
-createToggle(VisualCard, "StaminaTitle", "StaminaDesc", false, 2, function(state)
-    Settings.NoStaminaDrain = state
-    if state then ApplyNoStaminaDrain() end
-end)
-
-do
-    local setDumpState
-    local _
-    _, setDumpState = createToggle(VisualCard, "DumpTitle", "DumpDesc", false, 90, function(state)
-        if state then
-            DumpStatInfo()
-            task.delay(0.8, function()
-                if setDumpState then setDumpState(false) end
-            end)
-        end
-    end)
-end
-
-createToggle(VisualCard, "NoFogTitle", "NoFogDesc", false, 3, function(state)
+createToggle(VisualCard, "NoFogTitle", "NoFogDesc", false, 2, function(state)
     Settings.NoFog = state
     if state then ApplyNoFog() else RestoreFog() end
 end)
 
-createToggle(VisualCard, "FullbrightTitle", "FullbrightDesc", false, 4, function(state)
+createToggle(VisualCard, "FullbrightTitle", "FullbrightDesc", false, 3, function(state)
     Settings.Fullbright = state
     if state then ApplyNightFullbright() else RestoreFullbright() end
 end)
