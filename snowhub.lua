@@ -1,5 +1,5 @@
 --[[
-    SNOW HUB - Mobile Edition (Full Script • Anime Background 93412740408295 + Touch Safe + Auto Shoot Under Auto Mine + Ghost/Zombie Collapsible Priority [Closest / Lowest HP] + FOV Optional Filter + Wall/Obstacle Line-of-Sight Check + Default Range 65 + Default FOV 40px)
+    SNOW HUB - Mobile Edition (Full Script • Anime Background 93412740408295 + Touch Safe + Auto Cook Minigame [Flip Side 1 on Green / Take Side 2 on Green] Above ESP + Auto Shoot Under Auto Mine + Ghost/Zombie Collapsible Priority [Closest / Lowest HP] + FOV Optional Filter + Wall/Obstacle Line-of-Sight Check + Default Range 65 + Default FOV 40px)
 ]]
 
 if not getgenv().ProtectedGui then
@@ -12,6 +12,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Lighting = game:GetService("Lighting")
 local GuiService = game:GetService("GuiService")
+local VirtualInputManager = pcall(function() return game:GetService("VirtualInputManager") end) and game:GetService("VirtualInputManager") or nil
 local ReplicatedStorage = pcall(function() return game:GetService("ReplicatedStorage") end) and game:GetService("ReplicatedStorage") or nil
 local LocalPlayer = Players.LocalPlayer
 
@@ -134,6 +135,7 @@ local Settings = {
     ShootRange = 65,
     ShowFOV = false,
     FOVRadius = 40,
+    AutoCook = false,
     ESP_SpawnHouse = false,
     ESP_Ghost = false,
     ESP_Treasure = false,
@@ -198,6 +200,270 @@ if TouchGuiPlayerGui then
             task.delay(0.15, KeepMobileTouchControlsHealthy)
         end
     end)
+end
+
+-- ==========================================
+-- AUTO COOK MINIGAME SYSTEM
+-- ==========================================
+local CookStatusText = "สถานะ: ปิดอยู่"
+local LastFlipTick = 0
+local LastTakeTick = 0
+local FlipCooldownDone = false
+
+local function IsGreenColor(color)
+    if typeof(color) ~= "Color3" then return false end
+    return color.G > color.R + 0.14 and color.G > color.B + 0.10 and color.G > 0.22
+end
+
+local function IsInGreenZone(barObj)
+    if not barObj or not barObj:IsA("GuiObject") then return false end
+
+    if IsGreenColor(barObj.BackgroundColor3) and barObj.BackgroundTransparency < 0.85 then
+        return true
+    end
+
+    for _, desc in ipairs(barObj:GetDescendants()) do
+        if desc:IsA("GuiObject") and IsGreenColor(desc.BackgroundColor3) and desc.BackgroundTransparency < 0.85 then
+            return true
+        elseif desc:IsA("ImageLabel") and IsGreenColor(desc.ImageColor3) and desc.ImageTransparency < 0.85 then
+            return true
+        end
+    end
+
+    local parent = barObj.Parent
+    if parent then
+        for _, sib in ipairs(parent:GetChildren()) do
+            if sib ~= barObj and sib:IsA("GuiObject") then
+                if IsGreenColor(sib.BackgroundColor3) and sib.BackgroundTransparency < 0.85 then
+                    local barMinX = barObj.AbsolutePosition.X
+                    local barMaxX = barObj.AbsolutePosition.X + barObj.AbsoluteSize.X
+                    local sibMinX = sib.AbsolutePosition.X
+                    local sibMaxX = sib.AbsolutePosition.X + sib.AbsoluteSize.X
+                    if barMaxX >= sibMinX and barMinX <= sibMaxX then
+                        return true
+                    end
+                end
+            end
+        end
+    end
+
+    return false
+end
+
+local function GetBarFillRatio(barObj)
+    if not barObj or not barObj:IsA("GuiObject") then return 0 end
+
+    local ratio = 0
+    if barObj.Size.X.Scale > 0 then
+        ratio = math.clamp(barObj.Size.X.Scale, 0, 1)
+    elseif barObj.Parent and barObj.Parent:IsA("GuiObject") and barObj.Parent.AbsoluteSize.X > 0 then
+        ratio = math.clamp(barObj.AbsoluteSize.X / barObj.Parent.AbsoluteSize.X, 0, 1)
+    end
+
+    for _, desc in ipairs(barObj:GetDescendants()) do
+        if desc:IsA("GuiObject") and desc.Visible then
+            local childRatio = 0
+            if desc.Size.X.Scale > 0 then
+                childRatio = math.clamp(desc.Size.X.Scale, 0, 1)
+            elseif barObj.AbsoluteSize.X > 0 and desc.AbsoluteSize.X > 0 then
+                childRatio = math.clamp(desc.AbsoluteSize.X / barObj.AbsoluteSize.X, 0, 1)
+            end
+            if childRatio > ratio then
+                ratio = childRatio
+            end
+        end
+    end
+
+    return ratio
+end
+
+local function TriggerGuiButton(btn)
+    if not btn or not btn.Parent then return false end
+
+    local fired = false
+    pcall(function()
+        if firesignal and btn:IsA("GuiButton") then
+            for _, sig in ipairs({btn.Activated, btn.MouseButton1Click, btn.MouseButton1Down}) do
+                local ok = pcall(function() firesignal(sig) end)
+                if ok then fired = true end
+            end
+        end
+    end)
+
+    if not fired and VirtualInputManager and btn:IsA("GuiObject") then
+        pcall(function()
+            local absPos = btn.AbsolutePosition
+            local absSize = btn.AbsoluteSize
+            local cx = absPos.X + absSize.X * 0.5
+            local cy = absPos.Y + absSize.Y * 0.5 + GuiService:GetGuiInset().Y
+            VirtualInputManager:SendMouseButtonEvent(cx, cy, 0, true, game, 1)
+            task.wait(0.03)
+            VirtualInputManager:SendMouseButtonEvent(cx, cy, 0, false, game, 1)
+            fired = true
+        end)
+    end
+
+    return fired
+end
+
+local function ScanCookingMinigameUI()
+    local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+    if not playerGui then return nil end
+
+    local side1Label = nil
+    local side2Label = nil
+    local flipBtn = nil
+    local takeBtn = nil
+    local anyCookTextFound = false
+
+    for _, gui in ipairs(playerGui:GetChildren()) do
+        if gui:IsA("ScreenGui") and gui.Enabled and not IsCustomHubGui(gui) then
+            for _, desc in ipairs(gui:GetDescendants()) do
+                if desc:IsA("TextLabel") or desc:IsA("TextButton") then
+                    local txt = tostring(desc.Text or "")
+                    local lower = txt:lower()
+
+                    if lower:find("การย่าง", 1, true) or lower:find("กำลังย่าง", 1, true) or lower:find("รอด้านนี้สุก", 1, true) then
+                        anyCookTextFound = true
+                    end
+
+                    if lower:find("ด้านที่ 1", 1, true) or lower:find("ด้าน 1", 1, true) then
+                        side1Label = desc
+                        anyCookTextFound = true
+                    elseif lower:find("ด้าน 2", 1, true) or lower:find("ด้านที่ 2", 1, true) then
+                        side2Label = desc
+                        anyCookTextFound = true
+                    end
+
+                    if desc:IsA("GuiButton") then
+                        local trimmed = txt:gsub("%s+", "")
+                        if trimmed:find("กลับด้าน", 1, true) or lower:find("flip", 1, true) then
+                            flipBtn = desc
+                            anyCookTextFound = true
+                        elseif trimmed == "หยิบ" or trimmed:find("หยิบ", 1, true) or lower:find("take", 1, true) or lower:find("collect", 1, true) then
+                            takeBtn = desc
+                            anyCookTextFound = true
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    if not anyCookTextFound then
+        return nil
+    end
+
+    local function extractRowData(lbl)
+        if not lbl or not lbl.Parent then
+            return { Found = false, Ratio = 0, Green = false, DoneText = false }
+        end
+
+        local parent = lbl.Parent
+        local ratio = 0
+        local green = false
+        local doneText = false
+
+        local txtLower = tostring(lbl.Text or ""):lower()
+        if txtLower:find("สุก", 1, true) or txtLower:find("เสร็จ", 1, true) or txtLower:find("พร้อม", 1, true) or txtLower:find("done", 1, true) then
+            doneText = true
+        end
+
+        for _, desc in ipairs(parent:GetDescendants()) do
+            if desc:IsA("TextLabel") and desc ~= lbl then
+                local subTxt = tostring(desc.Text or ""):lower()
+                if subTxt:find("สุก", 1, true) or subTxt:find("เสร็จ", 1, true) or subTxt:find("พร้อม", 1, true) or subTxt:find("done", 1, true) then
+                    doneText = true
+                end
+            elseif desc:IsA("GuiObject") and desc.AbsoluteSize.X > 20 and desc.AbsoluteSize.Y >= 4 and desc.AbsoluteSize.Y <= 40 then
+                local r = GetBarFillRatio(desc)
+                if r > ratio then ratio = r end
+                if IsInGreenZone(desc) then green = true end
+            end
+        end
+
+        if parent.Parent then
+            local lblY = lbl.AbsolutePosition.Y
+            for _, sibling in ipairs(parent.Parent:GetChildren()) do
+                if sibling:IsA("GuiObject") and sibling ~= parent then
+                    local sibY = sibling.AbsolutePosition.Y
+                    if math.abs(sibY - lblY) <= 36 then
+                        if sibling.AbsoluteSize.X > 20 and sibling.AbsoluteSize.Y >= 4 and sibling.AbsoluteSize.Y <= 40 then
+                            local r = GetBarFillRatio(sibling)
+                            if r > ratio then ratio = r end
+                            if IsInGreenZone(sibling) then green = true end
+                        end
+                        for _, sub in ipairs(sibling:GetDescendants()) do
+                            if sub:IsA("GuiObject") and sub.AbsoluteSize.X > 20 and sub.AbsoluteSize.Y >= 4 and sub.AbsoluteSize.Y <= 40 then
+                                local r = GetBarFillRatio(sub)
+                                if r > ratio then ratio = r end
+                                if IsInGreenZone(sub) then green = true end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+
+        if ratio >= 0.96 then
+            green = true
+        end
+
+        return { Found = true, Ratio = ratio, Green = green, DoneText = doneText }
+    end
+
+    return {
+        Side1 = extractRowData(side1Label),
+        Side2 = extractRowData(side2Label),
+        FlipBtn = flipBtn,
+        TakeBtn = takeBtn
+    }
+end
+
+local function RunAutoCookMinigame()
+    if not Settings.AutoCook then
+        CookStatusText = "สถานะ: ปิดอยู่"
+        return
+    end
+
+    local uiData = ScanCookingMinigameUI()
+    if not uiData then
+        FlipCooldownDone = false
+        CookStatusText = "สถานะ: รอเปิดหน้าต่างย่าง"
+        return
+    end
+
+    local now = tick()
+    local side1Ready = uiData.Side1.Found and (uiData.Side1.Green or uiData.Side1.DoneText)
+    local side2Ready = uiData.Side2.Found and (uiData.Side2.Green or uiData.Side2.DoneText)
+
+    if side2Ready and uiData.TakeBtn and uiData.TakeBtn.Visible then
+        CookStatusText = string.format("สถานะ: หลอด 2 ถึงเขียว (%d%%) -> หยิบ", math.floor(uiData.Side2.Ratio * 100 + 0.5))
+        if now - LastTakeTick >= 0.35 then
+            LastTakeTick = now
+            TriggerGuiButton(uiData.TakeBtn)
+        end
+        return
+    end
+
+    if side1Ready and not FlipCooldownDone and uiData.FlipBtn and uiData.FlipBtn.Visible then
+        CookStatusText = string.format("สถานะ: หลอด 1 ถึงเขียว (%d%%) -> กลับด้าน", math.floor(uiData.Side1.Ratio * 100 + 0.5))
+        if now - LastFlipTick >= 0.45 then
+            LastFlipTick = now
+            FlipCooldownDone = true
+            TriggerGuiButton(uiData.FlipBtn)
+        end
+        return
+    end
+
+    if uiData.Side1.Found and not side1Ready then
+        FlipCooldownDone = false
+        CookStatusText = string.format("สถานะ: รอหลอด 1 ถึงเขียว (%d%%)", math.floor(uiData.Side1.Ratio * 100 + 0.5))
+    elseif uiData.Side2.Found and not side2Ready then
+        CookStatusText = string.format("สถานะ: รอหลอด 2 ถึงเขียว (%d%%)", math.floor(uiData.Side2.Ratio * 100 + 0.5))
+    else
+        CookStatusText = "สถานะ: กำลังติดตามหลอดย่าง"
+    end
 end
 
 -- ==========================================
@@ -1397,6 +1663,8 @@ local function FireAtTarget(targetModel, aimPart)
     end)
 end
 
+local CookStatusLabelRef = nil
+
 RunService.RenderStepped:Connect(function()
     local char = LocalPlayer.Character
     local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -1431,6 +1699,12 @@ RunService.RenderStepped:Connect(function()
 
     if Settings.NoSanityDrain then ApplyNoSanityDrain() end
     if Settings.AutoChopTree or Settings.AutoMineRock then RunAutoGather() end
+    if Settings.AutoCook then
+        RunAutoCookMinigame()
+        if CookStatusLabelRef and CookStatusLabelRef.Parent then
+            CookStatusLabelRef.Text = CookStatusText
+        end
+    end
 
     local equippedGun = GetEquippedGun()
     if Settings.AutoShoot and equippedGun ~= nil then
@@ -1769,6 +2043,7 @@ end)
 CloseBtn.MouseButton1Click:Connect(function()
     Settings.AutoChopTree = false
     Settings.AutoMineRock = false
+    Settings.AutoCook = false
     Settings.NoSanityDrain = false
     Settings.NoFog = false
     Settings.Fullbright = false
@@ -2070,7 +2345,7 @@ local function createToggle(parent, title, desc, defaultValue, order, onToggle)
     end
 
     pill.MouseButton1Click:Connect(function() setState(not state) end)
-    return row, setState
+    return row, setState, dLabel
 end
 
 local function createSlider(parent, title, minVal, maxVal, defaultVal, suffix, order, onChange)
@@ -2633,9 +2908,10 @@ end
 -- 8. POPULATE TABS
 -- ==========================================
 local GeneralPage = createTab("ทั่วไป", "⚙", 1)
-local ESPPage = createTab("ESP", "👁", 2)
-local PlayerPage = createTab("ผู้เล่น", "🧑", 3)
-local SettingsPage = createTab("ตั้งค่า", "🛠", 4)
+local CookPage = createTab("ทำอาหาร", "🍳", 2)
+local ESPPage = createTab("ESP", "👁", 3)
+local PlayerPage = createTab("ผู้เล่น", "🧑", 4)
+local SettingsPage = createTab("ตั้งค่า", "🛠", 5)
 
 local CombatCard = createCard(GeneralPage, "ตัดไม้ ขุดหิน และยิงออโต้", 1)
 
@@ -2682,6 +2958,32 @@ createSlider(FOVCard, "ความกว้างวง FOV (FOV Radius)", 20, 
     Settings.FOVRadius = val
     UpdateFOVCircleVisual()
 end)
+
+local CookCard = createCard(CookPage, "มินิเกมทำอาหาร / ย่าง (Auto Cook)", 1)
+
+local _, _, cookDescRef = createToggle(
+    CookCard,
+    "ทำอาหารออโต้ (Auto Cook Minigame)",
+    "หลอด 1 ถึงเขียว -> กดกลับด้าน | หลอด 2 ถึงเขียว -> กดหยิบ",
+    false,
+    1,
+    function(state)
+        Settings.AutoCook = state
+        FlipCooldownDone = false
+        if not state then
+            CookStatusText = "สถานะ: ปิดอยู่"
+            if CookStatusLabelRef and CookStatusLabelRef.Parent then
+                CookStatusLabelRef.Text = CookStatusText
+            end
+        else
+            CookStatusText = "สถานะ: รอเปิดหน้าต่างย่าง"
+            if CookStatusLabelRef and CookStatusLabelRef.Parent then
+                CookStatusLabelRef.Text = CookStatusText
+            end
+        end
+    end
+)
+CookStatusLabelRef = cookDescRef
 
 local AnimalCard = createCard(ESPPage, "สัตว์ในแมพ (Animal ESP)", 1)
 createAnimalSubMenu(AnimalCard, 1)
