@@ -2,18 +2,65 @@
     SNOW HUB - Mobile Edition (Circle Reopen Button + Collapsible Language Switcher [TH/EN, Default TH] + Boosted Click Sound Feedback + No Auto Cook + Fixed BrandBadge)
 ]]
 
-local Workspace = game:GetService("Workspace")
-local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
-local Lighting = game:GetService("Lighting")
-local GuiService = game:GetService("GuiService")
-local ReplicatedStorage = pcall(function() return game:GetService("ReplicatedStorage") end) and game:GetService("ReplicatedStorage") or nil
-local LocalPlayer = Players.LocalPlayer
+local function SafeGetService(name)
+    local ok, svc = pcall(function()
+        return game:GetService(name)
+    end)
+    return ok and svc or nil
+end
+
+local Workspace = SafeGetService("Workspace") or workspace
+local Players = SafeGetService("Players")
+local RunService = SafeGetService("RunService")
+local UserInputService = SafeGetService("UserInputService")
+local Lighting = SafeGetService("Lighting")
+local GuiService = SafeGetService("GuiService")
+local ReplicatedStorage = SafeGetService("ReplicatedStorage")
+local LocalPlayer = Players and (Players.LocalPlayer or (function()
+    local ok, p = pcall(function() return Players:GetPropertyChangedSignal("LocalPlayer") end)
+    if ok and p then
+        local t0 = os.clock()
+        while not Players.LocalPlayer and (os.clock() - t0) < 10 do
+            task.wait(0.05)
+        end
+    end
+    return Players.LocalPlayer
+end)()) or nil
+
+local function SafeGetEnv()
+    local ok, env = pcall(function()
+        if type(getgenv) == "function" then
+            return getgenv()
+        end
+        return nil
+    end)
+    if ok and type(env) == "table" then
+        return env
+    end
+    if not _G.SnowHubFallbackEnv then
+        _G.SnowHubFallbackEnv = {}
+    end
+    return _G.SnowHubFallbackEnv
+end
+
+local Env = SafeGetEnv()
+
+local function NowClock()
+    local ok, t = pcall(function()
+        if type(tick) == "function" then
+            return tick()
+        end
+        return os.clock()
+    end)
+    if ok and type(t) == "number" then
+        return t
+    end
+    return os.clock()
+end
 
 local function ResolveGuiParent()
     local ok, res = pcall(function()
-        if gethui then
+        if type(gethui) == "function" then
             local h = gethui()
             if h then return h end
         end
@@ -32,11 +79,16 @@ local function ResolveGuiParent()
         if testOk then return coreGui end
     end
 
-    return LocalPlayer:WaitForChild("PlayerGui", 10)
+    if LocalPlayer then
+        local pg = LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui", 10)
+        if pg then return pg end
+    end
+
+    return game:GetService("CoreGui")
 end
 
-if not getgenv().ProtectedGui then
-    getgenv().ProtectedGui = ResolveGuiParent()
+if not Env.ProtectedGui then
+    Env.ProtectedGui = ResolveGuiParent()
 end
 
 -- ==========================================
@@ -63,7 +115,7 @@ local function GetClickSoundParent()
         return game:GetService("SoundService")
     end)
     if ok and soundSvc then return soundSvc end
-    return getgenv().ProtectedGui
+    return Env.ProtectedGui
 end
 
 local function EnsureClickSound()
@@ -98,7 +150,7 @@ end
 
 local function PlayClickSound(customSpeed)
     if not ClickSoundConfig.Enabled then return end
-    local now = tick()
+    local now = NowClock()
     if now - LastClickSoundTick < ClickSoundConfig.Cooldown then return end
     LastClickSoundTick = now
 
@@ -717,7 +769,7 @@ local function LockStatGuiBars()
 end
 
 local function TrySanityRemotes()
-    local now = tick()
+    local now = NowClock()
     if now - LastStatRemoteTick < 0.45 then return end
     LastStatRemoteTick = now
 
@@ -771,8 +823,8 @@ local function EnforceGcHits()
     for i = #GcHits, 1, -1 do
         local hit = GcHits[i]
         if GcGroupEnabled(hit.group) then
-            local v = rawget(hit.t, hit.key)
-            if type(v) == "number" then
+            local ok, v = pcall(rawget, hit.t, hit.key)
+            if ok and type(v) == "number" then
                 if hit.kind == "drain" then
                     if v ~= 0 then pcall(rawset, hit.t, hit.key, 0) end
                 else
@@ -788,26 +840,28 @@ local function EnforceGcHits()
 end
 
 local function ScanGcStats()
-    if not getgc then return end
+    if type(getgc) ~= "function" then return end
     if not (Settings.NoSanityDrain or Settings.NoStaminaDrain) then return end
-    local now = tick()
+    local now = NowClock()
     if now - LastGcScan < 2 then return end
     LastGcScan = now
     if #GcHits > 400 then return end
 
     pcall(function()
-        for _, t in ipairs(getgc(true)) do
+        local okGc, gcList = pcall(getgc, true)
+        if not okGc or type(gcList) ~= "table" then return end
+        for _, t in ipairs(gcList) do
             if type(t) == "table" then
                 for _, entry in ipairs(GcKeyList) do
                     local key, kind, group = entry[1], entry[2], entry[3]
                     if GcGroupEnabled(group) then
-                        local v = rawget(t, key)
-                        if type(v) == "number" and not (GcSeen[t] and GcSeen[t][key]) then
+                        local okV, v = pcall(rawget, t, key)
+                        if okV and type(v) == "number" and not (GcSeen[t] and GcSeen[t][key]) then
                             local maxv = nil
                             if kind == "stat" then
                                 for _, mk in ipairs(GcMaxKeys[group]) do
-                                    local m = rawget(t, mk)
-                                    if type(m) == "number" and m > 0 then maxv = m break end
+                                    local okM, m = pcall(rawget, t, mk)
+                                    if okM and type(m) == "number" and m > 0 then maxv = m break end
                                 end
                                 maxv = maxv or ((v > 1) and math.max(v, 100) or 1)
                             end
@@ -861,7 +915,7 @@ local function ApplyNoSanityDrain()
     EnforceSanityCache()
     EnforceGcHits()
 
-    local nowApply = tick()
+    local nowApply = NowClock()
     if nowApply - LastSanityApply < 0.5 then return end
     LastSanityApply = nowApply
 
@@ -1118,7 +1172,7 @@ local function ApplyNoStaminaDrain()
     EnforceStaminaCache()
     EnforceGcHits()
 
-    local nowApply = tick()
+    local nowApply = NowClock()
     if nowApply - LastStaminaApply < 0.5 then return end
     LastStaminaApply = nowApply
 
@@ -1135,15 +1189,15 @@ end
 -- LIGHTING: NO FOG & FULLBRIGHT
 -- ==========================================
 local OriginalLighting = {
-    FogStart = Lighting.FogStart,
-    FogEnd = Lighting.FogEnd,
-    FogColor = Lighting.FogColor,
-    Brightness = Lighting.Brightness,
-    ClockTime = Lighting.ClockTime,
-    GlobalShadows = Lighting.GlobalShadows,
-    Ambient = Lighting.Ambient,
-    OutdoorAmbient = Lighting.OutdoorAmbient,
-    ExposureCompensation = Lighting.ExposureCompensation
+    FogStart = Lighting and Lighting.FogStart or 0,
+    FogEnd = Lighting and Lighting.FogEnd or 100000,
+    FogColor = Lighting and Lighting.FogColor or Color3.new(1, 1, 1),
+    Brightness = Lighting and Lighting.Brightness or 2,
+    ClockTime = Lighting and Lighting.ClockTime or 12,
+    GlobalShadows = Lighting and Lighting.GlobalShadows or false,
+    Ambient = Lighting and Lighting.Ambient or Color3.new(0.5, 0.5, 0.5),
+    OutdoorAmbient = Lighting and Lighting.OutdoorAmbient or Color3.new(0.5, 0.5, 0.5),
+    ExposureCompensation = Lighting and Lighting.ExposureCompensation or 0
 }
 
 local SavedAtmosphere = {}
@@ -1187,6 +1241,7 @@ local function cleanAtmosphere(atm)
 end
 
 local function ApplyNoFog()
+    if not Lighting then return end
     pcall(function()
         if Lighting.FogStart < 100000 then Lighting.FogStart = 100000 end
         if Lighting.FogEnd < 100000 then Lighting.FogEnd = 100000 end
@@ -1236,6 +1291,7 @@ local function ApplyNoFog()
 end
 
 local function RestoreFog()
+    if not Lighting then return end
     pcall(function()
         Lighting.FogStart = OriginalLighting.FogStart
         Lighting.FogEnd = OriginalLighting.FogEnd
@@ -1270,22 +1326,25 @@ local function RestoreFog()
     end)
 end
 
-Lighting:GetPropertyChangedSignal("FogEnd"):Connect(function()
-    if Settings.NoFog and Lighting.FogEnd < 100000 then
-        pcall(function()
-            Lighting.FogStart = 100000
-            Lighting.FogEnd = 100000
-        end)
-    end
-end)
+if Lighting then
+    Lighting:GetPropertyChangedSignal("FogEnd"):Connect(function()
+        if Settings.NoFog and Lighting.FogEnd < 100000 then
+            pcall(function()
+                Lighting.FogStart = 100000
+                Lighting.FogEnd = 100000
+            end)
+        end
+    end)
 
-Lighting:GetPropertyChangedSignal("FogStart"):Connect(function()
-    if Settings.NoFog and Lighting.FogStart < 100000 then
-        pcall(function() Lighting.FogStart = 100000 end)
-    end
-end)
+    Lighting:GetPropertyChangedSignal("FogStart"):Connect(function()
+        if Settings.NoFog and Lighting.FogStart < 100000 then
+            pcall(function() Lighting.FogStart = 100000 end)
+        end
+    end)
+end
 
 local function ApplyNightFullbright()
+    if not Lighting then return end
     pcall(function()
         Lighting.GlobalShadows = false
         Lighting.ExposureCompensation = math.max(OriginalLighting.ExposureCompensation, 0.36)
@@ -1310,6 +1369,7 @@ local function ApplyNightFullbright()
 end
 
 local function RestoreFullbright()
+    if not Lighting then return end
     pcall(function()
         Lighting.Brightness = OriginalLighting.Brightness
         Lighting.GlobalShadows = OriginalLighting.GlobalShadows
@@ -1431,6 +1491,7 @@ local function HasEntityStructure(model)
 end
 
 local function IsPlayerCharacterObj(obj)
+    if not Players then return false end
     local check = obj:IsA("Model") and obj or obj:FindFirstAncestorOfClass("Model")
     while check do
         if Players:GetPlayerFromCharacter(check) then return true end
@@ -1576,7 +1637,7 @@ local function CreateESP(targetModel, bucket, key, displayName, color, outlineCo
         highlight.OutlineTransparency = 0
         highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
         highlight.Adornee = targetModel
-        highlight.Parent = getgenv().ProtectedGui
+        highlight.Parent = Env.ProtectedGui
 
         local billboard = Instance.new("BillboardGui")
         billboard.Name = "SnowTag"
@@ -1584,7 +1645,7 @@ local function CreateESP(targetModel, bucket, key, displayName, color, outlineCo
         billboard.Size = UDim2.new(0, 135, 0, 42)
         billboard.StudsOffset = Vector3.new(0, 3, 0)
         billboard.AlwaysOnTop = true
-        billboard.Parent = getgenv().ProtectedGui
+        billboard.Parent = Env.ProtectedGui
 
         local textLabel = Instance.new("TextLabel")
         textLabel.Size = UDim2.new(1, 0, 1, 0)
@@ -1709,7 +1770,7 @@ ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.IgnoreGuiInset = true
 ScreenGui.DisplayOrder = 999
 ScreenGui.Enabled = true
-ScreenGui.Parent = getgenv().ProtectedGui
+ScreenGui.Parent = Env.ProtectedGui
 
 local FOVCircleFrame = Instance.new("Frame")
 FOVCircleFrame.Name = "SnowFOVCircle"
@@ -1855,7 +1916,7 @@ local function RunAutoGather()
     local root = char and char:FindFirstChild("HumanoidRootPart")
     if not root then return end
 
-    local now = tick()
+    local now = NowClock()
     local maxGatherDist = Settings.GatherRange
 
     if Settings.AutoChopTree then
@@ -2079,11 +2140,13 @@ local function FindBestLockedTarget()
     local viewportSize = cam.ViewportSize
     local screenCenter = Vector2.new(viewportSize.X * 0.5, viewportSize.Y * 0.5)
     local guiInset = Vector2.zero
-    pcall(function() guiInset = GuiService:GetGuiInset() end)
+    if GuiService then
+        pcall(function() guiInset = GuiService:GetGuiInset() end)
+    end
     local requireFOV = Settings.ShowFOV
     local radiusLimit = Settings.FOVRadius
     local maxRange = Settings.ShootRange
-    local now = tick()
+    local now = NowClock()
 
     if LockedTargetModel and now < LockedTargetUntil and IsAllowedShootTarget(LockedTargetModel) then
         local stickyPriority = IsValidGhostOnlyModel(LockedTargetModel) and Settings.GhostShootPriority or nil
@@ -2153,7 +2216,7 @@ local function FireAtTarget(targetModel, aimPart)
 
     LockCameraOntoTarget(aimPart)
 
-    local now = tick()
+    local now = NowClock()
     if now - LastShootTick < 0.16 then return end
     LastShootTick = now
 
@@ -2433,6 +2496,7 @@ local BackgroundDecalIds = {
 }
 
 local function ResolveDecalTexture(assetId)
+    if type(game.GetObjects) ~= "function" then return nil end
     local texture = nil
     pcall(function()
         local objects = game:GetObjects("rbxassetid://" .. tostring(assetId))
@@ -2458,8 +2522,8 @@ local function ResolveDecalTexture(assetId)
 end
 
 local function WaitImageLoaded(imageLabel, timeout)
-    local t0 = tick()
-    while imageLabel and imageLabel.Parent and tick() - t0 < timeout do
+    local t0 = NowClock()
+    while imageLabel and imageLabel.Parent and NowClock() - t0 < timeout do
         local ok, loaded = pcall(function() return imageLabel.IsLoaded end)
         if ok and loaded then
             return true
@@ -2491,7 +2555,7 @@ task.spawn(function()
     end
 end)
 
-if LocalPlayer then
+if LocalPlayer and Players then
     task.spawn(function()
         pcall(function()
             local thumb = Players:GetUserThumbnailAsync(LocalPlayer.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
@@ -3772,12 +3836,17 @@ local function DumpStatInfo()
         table.insert(lines, s)
     end
 
+    local hasGc = type(getgc) == "function"
+    local hasGetConn = type(getconnections) == "function"
+    local hasClip = type(setclipboard) == "function" or type(toclipboard) == "function"
+
     add("== SNOW HUB DUMP ==")
-    add("getgc=" .. tostring(getgc ~= nil) .. " getconnections=" .. tostring(getconnections ~= nil) .. " setclipboard=" .. tostring(setclipboard ~= nil))
+    add("getgc=" .. tostring(hasGc) .. " getconnections=" .. tostring(hasGetConn) .. " setclipboard=" .. tostring(hasClip))
     add("GC hits=" .. tostring(#GcHits))
     for i, hit in ipairs(GcHits) do
         if i > 20 then break end
-        add(string.format("  gc %s.%s (%s) = %s", hit.group, hit.key, hit.kind, tostring(rawget(hit.t, hit.key))))
+        local okV, curV = pcall(rawget, hit.t, hit.key)
+        add(string.format("  gc %s.%s (%s) = %s", hit.group, hit.key, hit.kind, tostring(okV and curV or nil)))
     end
 
     local function dumpAttrs(inst, label)
@@ -3831,14 +3900,27 @@ local function DumpStatInfo()
 
     local text = table.concat(lines, "\n")
     pcall(function() print(text) end)
-    pcall(function() if setclipboard then setclipboard(text) end end)
-    pcall(function() if writefile then writefile("SnowHub_Dump.txt", text) end end)
     pcall(function()
-        game:GetService("StarterGui"):SetCore("SendNotification", {
-            Title = "SNOW HUB",
-            Text = "Dump copied (clipboard / SnowHub_Dump.txt)",
-            Duration = 5
-        })
+        if type(setclipboard) == "function" then
+            setclipboard(text)
+        elseif type(toclipboard) == "function" then
+            toclipboard(text)
+        end
+    end)
+    pcall(function()
+        if type(writefile) == "function" then
+            writefile("SnowHub_Dump.txt", text)
+        end
+    end)
+    pcall(function()
+        local starter = game:GetService("StarterGui")
+        if starter then
+            starter:SetCore("SendNotification", {
+                Title = "SNOW HUB",
+                Text = "Dump copied (clipboard / SnowHub_Dump.txt)",
+                Duration = 5
+            })
+        end
     end)
 end
 
