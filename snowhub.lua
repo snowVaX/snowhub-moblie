@@ -2,83 +2,28 @@
     SNOW HUB - Mobile Edition (Circle Reopen Button + Collapsible Language Switcher [TH/EN, Default TH] + Boosted Click Sound Feedback + No Auto Cook + Fixed BrandBadge)
 ]]
 
-local function SafeCall(fn, ...)
-    if type(fn) ~= "function" then return false, nil end
-    return pcall(fn, ...)
-end
-
-local function SafeGetService(name)
-    local ok, svc = SafeCall(function()
-        return game:GetService(name)
-    end)
-    return ok and svc or nil
-end
-
-local Workspace = SafeGetService("Workspace") or workspace
-local Players = SafeGetService("Players")
-local RunService = SafeGetService("RunService")
-local UserInputService = SafeGetService("UserInputService")
-local Lighting = SafeGetService("Lighting")
-local GuiService = SafeGetService("GuiService")
-local ReplicatedStorage = SafeGetService("ReplicatedStorage")
-
-local LocalPlayer = nil
-if Players then
-    local okLP, lp = SafeCall(function() return Players.LocalPlayer end)
-    if okLP and lp then
-        LocalPlayer = lp
-    end
-end
-
-local function SafeGetEnv()
-    local ok, env = SafeCall(function()
-        local g = rawget(_G, "getgenv") or (type(getgenv) == "function" and getgenv or nil)
-        if type(g) == "function" then
-            return g()
-        end
-        return nil
-    end)
-    if ok and type(env) == "table" then
-        return env
-    end
-    local fallback = rawget(_G, "SnowHubFallbackEnv")
-    if type(fallback) ~= "table" then
-        fallback = {}
-        rawset(_G, "SnowHubFallbackEnv", fallback)
-    end
-    return fallback
-end
-
-local Env = SafeGetEnv()
-
-local function NowClock()
-    local ok, t = SafeCall(function()
-        local tk = rawget(_G, "tick") or (type(tick) == "function" and tick or nil)
-        if type(tk) == "function" then
-            return tk()
-        end
-        return os.clock()
-    end)
-    if ok and type(t) == "number" then
-        return t
-    end
-    return os.clock()
-end
+local Workspace = game:GetService("Workspace")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Lighting = game:GetService("Lighting")
+local GuiService = game:GetService("GuiService")
+local ReplicatedStorage = pcall(function() return game:GetService("ReplicatedStorage") end) and game:GetService("ReplicatedStorage") or nil
+local LocalPlayer = Players.LocalPlayer
 
 local function ResolveGuiParent()
-    local ok, res = SafeCall(function()
-        local gh = rawget(_G, "gethui") or (type(gethui) == "function" and gethui or nil)
-        if type(gh) == "function" then
-            local h = gh()
+    local ok, res = pcall(function()
+        if gethui then
+            local h = gethui()
             if h then return h end
         end
         return nil
     end)
     if ok and res then return res end
 
-    local okCore, coreGui = SafeCall(function() return game:GetService("CoreGui") end)
+    local okCore, coreGui = pcall(function() return game:GetService("CoreGui") end)
     if okCore and coreGui then
-        local testOk = SafeCall(function()
+        local testOk = pcall(function()
             local f = Instance.new("Folder")
             f.Name = "SnowGuiTest"
             f.Parent = coreGui
@@ -87,30 +32,12 @@ local function ResolveGuiParent()
         if testOk then return coreGui end
     end
 
-    if LocalPlayer then
-        local okPg, pg = SafeCall(function()
-            return LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui", 10)
-        end)
-        if okPg and pg then return pg end
-    end
-
-    return coreGui or LocalPlayer
+    return LocalPlayer:WaitForChild("PlayerGui", 10)
 end
 
-local function StartSnowHubMain()
-    if not LocalPlayer and Players then
-        SafeCall(function()
-            local t0 = os.clock()
-            while not Players.LocalPlayer and (os.clock() - t0) < 10 do
-                task.wait(0.05)
-            end
-            LocalPlayer = Players.LocalPlayer
-        end)
-    end
-
-    if not Env.ProtectedGui then
-        Env.ProtectedGui = ResolveGuiParent()
-    end
+if not getgenv().ProtectedGui then
+    getgenv().ProtectedGui = ResolveGuiParent()
+end
 
 -- ==========================================
 -- CLICK SOUND FEEDBACK (เสียงตอนกด + ตัวดันเสียง)
@@ -132,11 +59,11 @@ local ActiveClickIndex = 1
 local ClickSoundInstance = nil
 
 local function GetClickSoundParent()
-    local ok, soundSvc = SafeCall(function()
+    local ok, soundSvc = pcall(function()
         return game:GetService("SoundService")
     end)
     if ok and soundSvc then return soundSvc end
-    return Env.ProtectedGui
+    return getgenv().ProtectedGui
 end
 
 local function EnsureClickSound()
@@ -144,7 +71,7 @@ local function EnsureClickSound()
         return ClickSoundInstance
     end
 
-    local ok, s = SafeCall(function()
+    local ok, s = pcall(function()
         local sound = Instance.new("Sound")
         sound.Name = "SnowHubClickSfx"
         sound.SoundId = ClickSoundConfig.SoundIds[ActiveClickIndex] or "rbxassetid://12221967"
@@ -171,14 +98,14 @@ end
 
 local function PlayClickSound(customSpeed)
     if not ClickSoundConfig.Enabled then return end
-    local now = NowClock()
+    local now = tick()
     if now - LastClickSoundTick < ClickSoundConfig.Cooldown then return end
     LastClickSoundTick = now
 
     local s = EnsureClickSound()
     if not s then return end
 
-    SafeCall(function()
+    pcall(function()
         s.Volume = ClickSoundConfig.Volume
         s.PlaybackSpeed = customSpeed or ClickSoundConfig.PlaybackSpeed
         s.TimePosition = 0
@@ -207,11 +134,9 @@ local function AttachClickSound(guiBtn, customSpeed)
     end
 end
 
-SafeCall(function()
-    task.spawn(function()
-        task.wait(0.2)
-        EnsureClickSound()
-    end)
+task.spawn(function()
+    task.wait(0.2)
+    EnsureClickSound()
 end)
 
 local CurrentLang = "TH"
@@ -357,14 +282,14 @@ end
 local UILocalizers = {}
 local function RegisterLocalizer(fn)
     table.insert(UILocalizers, fn)
-    SafeCall(fn)
+    pcall(fn)
 end
 
 local function ApplyLanguage(langCode)
     if langCode ~= "TH" and langCode ~= "EN" then return end
     CurrentLang = langCode
     for _, fn in ipairs(UILocalizers) do
-        SafeCall(fn)
+        pcall(fn)
     end
 end
 
@@ -538,7 +463,7 @@ local function KeepMobileTouchControlsHealthy()
     local playerGui = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
     if not playerGui then return end
 
-    SafeCall(function()
+    pcall(function()
         for _, guiName in ipairs({"TouchGui", "TouchControlGui"}) do
             local touchGui = playerGui:FindFirstChild(guiName)
             if touchGui and touchGui:IsA("ScreenGui") then
@@ -562,10 +487,8 @@ local TouchGuiPlayerGui = LocalPlayer and LocalPlayer:FindFirstChildOfClass("Pla
 if TouchGuiPlayerGui then
     TouchGuiPlayerGui.ChildAdded:Connect(function(child)
         if child.Name == "TouchGui" or child.Name == "TouchControlGui" then
-            SafeCall(function()
-                task.defer(KeepMobileTouchControlsHealthy)
-                task.delay(0.15, KeepMobileTouchControlsHealthy)
-            end)
+            task.defer(KeepMobileTouchControlsHealthy)
+            task.delay(0.15, KeepMobileTouchControlsHealthy)
         end
     end)
 end
@@ -577,10 +500,11 @@ local MaxStatByHolder = {}
 local HookedSanityObjects = {}
 local LastStatRemoteTick = 0
 
-local SanityValueCache = {}
-local SanityDrainValueCache = {}
-local SanityAttrCache = {}
-local SanityDrainAttrCache = {}
+-- แคชของค่าที่เจอ เพื่อบังคับค่าได้ทุกเฟรมโดยไม่ต้องสแกนใหม่ทุกครั้ง
+local SanityValueCache = {}       -- [Int/NumberValue] = ค่าสูงสุด
+local SanityDrainValueCache = {}  -- [Int/NumberValue ที่เป็นอัตราลด] = true
+local SanityAttrCache = {}        -- [Instance] = { [ชื่อ attribute] = ค่าสูงสุด }
+local SanityDrainAttrCache = {}   -- [Instance] = { [ชื่อ attribute] = true }
 
 local function IsSanityName(name)
     if type(name) ~= "string" then return false end
@@ -591,6 +515,7 @@ local function IsSanityName(name)
         or lower:find("สติ", 1, true) ~= nil
 end
 
+-- แยกชนิดชื่อ: stat = ค่าสติจริง, max = ค่าสูงสุด, drain = อัตราลด (ตั้งเป็น 0), ignore = อื่นๆ ห้ามแตะ
 local function ClassifySanityName(name)
     local lower = tostring(name):lower()
     if lower:find("max", 1, true) or lower:find("limit", 1, true) then return "max" end
@@ -632,11 +557,11 @@ local function RegisterSanityValue(valObj)
     local kind = ClassifySanityName(valObj.Name)
     if kind == "drain" then
         SanityDrainValueCache[valObj] = true
-        SafeCall(function() valObj.Value = 0 end)
-        SafeCall(function()
+        pcall(function() valObj.Value = 0 end)
+        pcall(function()
             valObj:GetPropertyChangedSignal("Value"):Connect(function()
                 if Settings.NoSanityDrain and valObj.Value ~= 0 then
-                    SafeCall(function() valObj.Value = 0 end)
+                    pcall(function() valObj.Value = 0 end)
                 end
             end)
         end)
@@ -645,16 +570,16 @@ local function RegisterSanityValue(valObj)
         SanityValueCache[valObj] = maxv
         MaxStatByHolder["Sanity_" .. tostring(valObj:GetDebugId())] = maxv
         if valObj.Value < maxv then
-            SafeCall(function() valObj.Value = maxv end)
+            pcall(function() valObj.Value = maxv end)
         end
         if not HookedSanityObjects[valObj] then
             HookedSanityObjects[valObj] = true
-            SafeCall(function()
+            pcall(function()
                 valObj:GetPropertyChangedSignal("Value"):Connect(function()
                     if Settings.NoSanityDrain and valObj.Parent then
                         local m = SanityValueCache[valObj]
                         if m and tonumber(valObj.Value) and valObj.Value < m then
-                            SafeCall(function() valObj.Value = m end)
+                            pcall(function() valObj.Value = m end)
                         end
                     end
                 end)
@@ -665,7 +590,7 @@ end
 
 local function RegisterSanityAttributes(inst)
     if not inst then return end
-    SafeCall(function()
+    pcall(function()
         local attrs = inst:GetAttributes()
         local maxCandidate = nil
         for attrName, attrVal in pairs(attrs) do
@@ -685,7 +610,7 @@ local function RegisterSanityAttributes(inst)
                         inst:SetAttribute(attrName, 0)
                         inst:GetAttributeChangedSignal(attrName):Connect(function()
                             if Settings.NoSanityDrain and inst:GetAttribute(attrName) ~= 0 then
-                                SafeCall(function() inst:SetAttribute(attrName, 0) end)
+                                pcall(function() inst:SetAttribute(attrName, 0) end)
                             end
                         end)
                     end
@@ -703,7 +628,7 @@ local function RegisterSanityAttributes(inst)
                             local m = rec and rec[attrName]
                             local v = inst:GetAttribute(attrName)
                             if m and typeof(v) == "number" and v < m then
-                                SafeCall(function() inst:SetAttribute(attrName, m) end)
+                                pcall(function() inst:SetAttribute(attrName, m) end)
                             end
                         end)
                     end
@@ -713,15 +638,16 @@ local function RegisterSanityAttributes(inst)
     end)
 end
 
+-- บังคับค่าที่แคชไว้ให้เต็มทุกครั้งที่เรียก (เรียกทุกเฟรมได้ เพราะเบา)
 local function EnforceSanityCache()
     for obj, maxv in pairs(SanityValueCache) do
         if obj.Parent then
-            local ok, v = SafeCall(function() return obj.Value end)
+            local ok, v = pcall(function() return obj.Value end)
             if ok and tonumber(v) then
                 if v > maxv then
                     SanityValueCache[obj] = v
                 elseif v < maxv then
-                    SafeCall(function() obj.Value = maxv end)
+                    pcall(function() obj.Value = maxv end)
                 end
             end
         else
@@ -731,7 +657,7 @@ local function EnforceSanityCache()
 
     for obj in pairs(SanityDrainValueCache) do
         if obj.Parent then
-            SafeCall(function()
+            pcall(function()
                 if obj.Value ~= 0 then obj.Value = 0 end
             end)
         else
@@ -747,7 +673,7 @@ local function EnforceSanityCache()
                     if v > maxv then
                         attrs[name] = v
                     elseif v < maxv then
-                        SafeCall(function() inst:SetAttribute(name, maxv) end)
+                        pcall(function() inst:SetAttribute(name, maxv) end)
                     end
                 end
             end
@@ -760,7 +686,7 @@ local function EnforceSanityCache()
         if inst.Parent then
             for name in pairs(attrs) do
                 if inst:GetAttribute(name) ~= 0 then
-                    SafeCall(function() inst:SetAttribute(name, 0) end)
+                    pcall(function() inst:SetAttribute(name, 0) end)
                 end
             end
         else
@@ -773,7 +699,7 @@ local function LockStatGuiBars()
     local playerGui = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
     if not playerGui then return end
 
-    SafeCall(function()
+    pcall(function()
         for _, obj in ipairs(playerGui:GetDescendants()) do
             if IsSanityName(obj.Name)
                 and not obj:FindFirstAncestor("TouchGui")
@@ -791,13 +717,13 @@ local function LockStatGuiBars()
 end
 
 local function TrySanityRemotes()
-    local now = NowClock()
+    local now = tick()
     if now - LastStatRemoteTick < 0.45 then return end
     LastStatRemoteTick = now
 
     for _, rootObj in ipairs({LocalPlayer and LocalPlayer.Character, LocalPlayer, ReplicatedStorage}) do
         if rootObj then
-            SafeCall(function()
+            pcall(function()
                 for _, desc in ipairs(rootObj:GetDescendants()) do
                     if IsSanityName(desc.Name) then
                         if desc:IsA("RemoteEvent") then
@@ -845,15 +771,15 @@ local function EnforceGcHits()
     for i = #GcHits, 1, -1 do
         local hit = GcHits[i]
         if GcGroupEnabled(hit.group) then
-            local ok, v = SafeCall(rawget, hit.t, hit.key)
-            if ok and type(v) == "number" then
+            local v = rawget(hit.t, hit.key)
+            if type(v) == "number" then
                 if hit.kind == "drain" then
-                    if v ~= 0 then SafeCall(rawset, hit.t, hit.key, 0) end
+                    if v ~= 0 then pcall(rawset, hit.t, hit.key, 0) end
                 else
                     if v > hit.max then
                         hit.max = v
                     elseif v < hit.max then
-                        SafeCall(rawset, hit.t, hit.key, hit.max)
+                        pcall(rawset, hit.t, hit.key, hit.max)
                     end
                 end
             end
@@ -862,29 +788,26 @@ local function EnforceGcHits()
 end
 
 local function ScanGcStats()
-    local gcFn = rawget(_G, "getgc") or (type(getgc) == "function" and getgc or nil)
-    if type(gcFn) ~= "function" then return end
+    if not getgc then return end
     if not (Settings.NoSanityDrain or Settings.NoStaminaDrain) then return end
-    local now = NowClock()
+    local now = tick()
     if now - LastGcScan < 2 then return end
     LastGcScan = now
     if #GcHits > 400 then return end
 
-    SafeCall(function()
-        local okGc, gcList = SafeCall(gcFn, true)
-        if not okGc or type(gcList) ~= "table" then return end
-        for _, t in ipairs(gcList) do
+    pcall(function()
+        for _, t in ipairs(getgc(true)) do
             if type(t) == "table" then
                 for _, entry in ipairs(GcKeyList) do
                     local key, kind, group = entry[1], entry[2], entry[3]
                     if GcGroupEnabled(group) then
-                        local okV, v = SafeCall(rawget, t, key)
-                        if okV and type(v) == "number" and not (GcSeen[t] and GcSeen[t][key]) then
+                        local v = rawget(t, key)
+                        if type(v) == "number" and not (GcSeen[t] and GcSeen[t][key]) then
                             local maxv = nil
                             if kind == "stat" then
                                 for _, mk in ipairs(GcMaxKeys[group]) do
-                                    local okM, m = SafeCall(rawget, t, mk)
-                                    if okM and type(m) == "number" and m > 0 then maxv = m break end
+                                    local m = rawget(t, mk)
+                                    if type(m) == "number" and m > 0 then maxv = m break end
                                 end
                                 maxv = maxv or ((v > 1) and math.max(v, 100) or 1)
                             end
@@ -914,7 +837,7 @@ local function ScanSanityTargets(scanReplicated)
                 elseif desc:IsA("StringValue") then
                     local curStr, maxStr = tostring(desc.Value):match("^%s*(%d+)%s*/%s*(%d+)%s*$")
                     if curStr and maxStr and tonumber(curStr) < tonumber(maxStr) then
-                        SafeCall(function() desc.Value = maxStr .. "/" .. maxStr end)
+                        pcall(function() desc.Value = maxStr .. "/" .. maxStr end)
                     end
                 end
                 RegisterSanityAttributes(desc)
@@ -927,24 +850,25 @@ local function ScanSanityTargets(scanReplicated)
     scanRoot(LocalPlayer)
     scanRoot(LocalPlayer and LocalPlayer.Character)
     if scanReplicated and ReplicatedStorage then
-        SafeCall(function() scanRoot(ReplicatedStorage) end)
+        pcall(function() scanRoot(ReplicatedStorage) end)
     end
 end
 
 local function ApplyNoSanityDrain()
     if not Settings.NoSanityDrain then return end
 
+    -- บังคับค่าทุกครั้งที่ถูกเรียก (ทุกเฟรม)
     EnforceSanityCache()
     EnforceGcHits()
 
-    local nowApply = NowClock()
+    local nowApply = tick()
     if nowApply - LastSanityApply < 0.5 then return end
     LastSanityApply = nowApply
 
     local scanRep = (nowApply - LastSanityRepScan) >= 2
     if scanRep then LastSanityRepScan = nowApply end
 
-    SafeCall(ScanSanityTargets, scanRep)
+    pcall(ScanSanityTargets, scanRep)
     ScanGcStats()
     EnforceSanityCache()
     LockStatGuiBars()
@@ -1008,11 +932,11 @@ local function RegisterStaminaValue(valObj)
     local kind = ClassifyStaminaName(valObj.Name)
     if kind == "drain" then
         StaminaDrainValueCache[valObj] = true
-        SafeCall(function() valObj.Value = 0 end)
-        SafeCall(function()
+        pcall(function() valObj.Value = 0 end)
+        pcall(function()
             valObj:GetPropertyChangedSignal("Value"):Connect(function()
                 if Settings.NoStaminaDrain and valObj.Value ~= 0 then
-                    SafeCall(function() valObj.Value = 0 end)
+                    pcall(function() valObj.Value = 0 end)
                 end
             end)
         end)
@@ -1020,16 +944,16 @@ local function RegisterStaminaValue(valObj)
         local maxv = FindStaminaSiblingMax(valObj) or GuessMax(valObj.Value, valObj:IsA("IntValue"))
         StaminaValueCache[valObj] = maxv
         if valObj.Value < maxv then
-            SafeCall(function() valObj.Value = maxv end)
+            pcall(function() valObj.Value = maxv end)
         end
         if not StaminaHooked[valObj] then
             StaminaHooked[valObj] = true
-            SafeCall(function()
+            pcall(function()
                 valObj:GetPropertyChangedSignal("Value"):Connect(function()
                     if Settings.NoStaminaDrain and valObj.Parent then
                         local m = StaminaValueCache[valObj]
                         if m and tonumber(valObj.Value) and valObj.Value < m then
-                            SafeCall(function() valObj.Value = m end)
+                            pcall(function() valObj.Value = m end)
                         end
                     end
                 end)
@@ -1040,7 +964,7 @@ end
 
 local function RegisterStaminaAttributes(inst)
     if not inst then return end
-    SafeCall(function()
+    pcall(function()
         local attrs = inst:GetAttributes()
         local maxCandidate = nil
         for attrName, attrVal in pairs(attrs) do
@@ -1060,7 +984,7 @@ local function RegisterStaminaAttributes(inst)
                         inst:SetAttribute(attrName, 0)
                         inst:GetAttributeChangedSignal(attrName):Connect(function()
                             if Settings.NoStaminaDrain and inst:GetAttribute(attrName) ~= 0 then
-                                SafeCall(function() inst:SetAttribute(attrName, 0) end)
+                                pcall(function() inst:SetAttribute(attrName, 0) end)
                             end
                         end)
                     end
@@ -1078,7 +1002,7 @@ local function RegisterStaminaAttributes(inst)
                             local m = rec and rec[attrName]
                             local v = inst:GetAttribute(attrName)
                             if m and typeof(v) == "number" and v < m then
-                                SafeCall(function() inst:SetAttribute(attrName, m) end)
+                                pcall(function() inst:SetAttribute(attrName, m) end)
                             end
                         end)
                     end
@@ -1091,12 +1015,12 @@ end
 local function EnforceStaminaCache()
     for obj, maxv in pairs(StaminaValueCache) do
         if obj.Parent then
-            local ok, v = SafeCall(function() return obj.Value end)
+            local ok, v = pcall(function() return obj.Value end)
             if ok and tonumber(v) then
                 if v > maxv then
                     StaminaValueCache[obj] = v
                 elseif v < maxv then
-                    SafeCall(function() obj.Value = maxv end)
+                    pcall(function() obj.Value = maxv end)
                 end
             end
         else
@@ -1106,7 +1030,7 @@ local function EnforceStaminaCache()
 
     for obj in pairs(StaminaDrainValueCache) do
         if obj.Parent then
-            SafeCall(function()
+            pcall(function()
                 if obj.Value ~= 0 then obj.Value = 0 end
             end)
         else
@@ -1122,7 +1046,7 @@ local function EnforceStaminaCache()
                     if v > maxv then
                         attrs[name] = v
                     elseif v < maxv then
-                        SafeCall(function() inst:SetAttribute(name, maxv) end)
+                        pcall(function() inst:SetAttribute(name, maxv) end)
                     end
                 end
             end
@@ -1135,7 +1059,7 @@ local function EnforceStaminaCache()
         if inst.Parent then
             for name in pairs(attrs) do
                 if inst:GetAttribute(name) ~= 0 then
-                    SafeCall(function() inst:SetAttribute(name, 0) end)
+                    pcall(function() inst:SetAttribute(name, 0) end)
                 end
             end
         else
@@ -1148,7 +1072,7 @@ local function LockStaminaGuiBars()
     local playerGui = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
     if not playerGui then return end
 
-    SafeCall(function()
+    pcall(function()
         for _, obj in ipairs(playerGui:GetDescendants()) do
             if IsStaminaBarName(obj.Name)
                 and not obj:FindFirstAncestor("TouchGui")
@@ -1184,7 +1108,7 @@ local function ScanStaminaTargets(scanReplicated)
     scanRoot(LocalPlayer)
     scanRoot(LocalPlayer and LocalPlayer.Character)
     if scanReplicated and ReplicatedStorage then
-        SafeCall(function() scanRoot(ReplicatedStorage) end)
+        pcall(function() scanRoot(ReplicatedStorage) end)
     end
 end
 
@@ -1194,14 +1118,14 @@ local function ApplyNoStaminaDrain()
     EnforceStaminaCache()
     EnforceGcHits()
 
-    local nowApply = NowClock()
+    local nowApply = tick()
     if nowApply - LastStaminaApply < 0.5 then return end
     LastStaminaApply = nowApply
 
     local scanRep = (nowApply - LastStaminaRepScan) >= 2
     if scanRep then LastStaminaRepScan = nowApply end
 
-    SafeCall(ScanStaminaTargets, scanRep)
+    pcall(ScanStaminaTargets, scanRep)
     ScanGcStats()
     EnforceStaminaCache()
     LockStaminaGuiBars()
@@ -1211,15 +1135,15 @@ end
 -- LIGHTING: NO FOG & FULLBRIGHT
 -- ==========================================
 local OriginalLighting = {
-    FogStart = Lighting and Lighting.FogStart or 0,
-    FogEnd = Lighting and Lighting.FogEnd or 100000,
-    FogColor = Lighting and Lighting.FogColor or Color3.new(1, 1, 1),
-    Brightness = Lighting and Lighting.Brightness or 2,
-    ClockTime = Lighting and Lighting.ClockTime or 12,
-    GlobalShadows = Lighting and Lighting.GlobalShadows or false,
-    Ambient = Lighting and Lighting.Ambient or Color3.new(0.5, 0.5, 0.5),
-    OutdoorAmbient = Lighting and Lighting.OutdoorAmbient or Color3.new(0.5, 0.5, 0.5),
-    ExposureCompensation = Lighting and Lighting.ExposureCompensation or 0
+    FogStart = Lighting.FogStart,
+    FogEnd = Lighting.FogEnd,
+    FogColor = Lighting.FogColor,
+    Brightness = Lighting.Brightness,
+    ClockTime = Lighting.ClockTime,
+    GlobalShadows = Lighting.GlobalShadows,
+    Ambient = Lighting.Ambient,
+    OutdoorAmbient = Lighting.OutdoorAmbient,
+    ExposureCompensation = Lighting.ExposureCompensation
 }
 
 local SavedAtmosphere = {}
@@ -1228,7 +1152,7 @@ local SavedDOF = {}
 local SnowBrightCC = nil
 
 local function setPropertySafe(obj, propName, val)
-    SafeCall(function()
+    pcall(function()
         if obj[propName] ~= nil and obj[propName] ~= val then
             obj[propName] = val
         end
@@ -1249,10 +1173,10 @@ local function cleanAtmosphere(atm)
             Density = atm.Density,
             Haze = atm.Haze,
             Glare = atm.Glare,
-            Offset = (select(2, SafeCall(function() return atm.Offset end))),
+            Offset = pcall(function() return atm.Offset end) and atm.Offset or nil,
             Color = atm.Color,
             Decay = atm.Decay,
-            Enabled = (select(2, SafeCall(function() return atm.Enabled end)))
+            Enabled = pcall(function() return atm.Enabled end) and atm.Enabled or nil
         }
     end
     if atm.Density ~= 0 then atm.Density = 0 end
@@ -1263,8 +1187,7 @@ local function cleanAtmosphere(atm)
 end
 
 local function ApplyNoFog()
-    if not Lighting then return end
-    SafeCall(function()
+    pcall(function()
         if Lighting.FogStart < 100000 then Lighting.FogStart = 100000 end
         if Lighting.FogEnd < 100000 then Lighting.FogEnd = 100000 end
 
@@ -1313,8 +1236,7 @@ local function ApplyNoFog()
 end
 
 local function RestoreFog()
-    if not Lighting then return end
-    SafeCall(function()
+    pcall(function()
         Lighting.FogStart = OriginalLighting.FogStart
         Lighting.FogEnd = OriginalLighting.FogEnd
         Lighting.FogColor = OriginalLighting.FogColor
@@ -1348,26 +1270,23 @@ local function RestoreFog()
     end)
 end
 
-if Lighting then
-    Lighting:GetPropertyChangedSignal("FogEnd"):Connect(function()
-        if Settings.NoFog and Lighting.FogEnd < 100000 then
-            SafeCall(function()
-                Lighting.FogStart = 100000
-                Lighting.FogEnd = 100000
-            end)
-        end
-    end)
+Lighting:GetPropertyChangedSignal("FogEnd"):Connect(function()
+    if Settings.NoFog and Lighting.FogEnd < 100000 then
+        pcall(function()
+            Lighting.FogStart = 100000
+            Lighting.FogEnd = 100000
+        end)
+    end
+end)
 
-    Lighting:GetPropertyChangedSignal("FogStart"):Connect(function()
-        if Settings.NoFog and Lighting.FogStart < 100000 then
-            SafeCall(function() Lighting.FogStart = 100000 end)
-        end
-    end)
-end
+Lighting:GetPropertyChangedSignal("FogStart"):Connect(function()
+    if Settings.NoFog and Lighting.FogStart < 100000 then
+        pcall(function() Lighting.FogStart = 100000 end)
+    end
+end)
 
 local function ApplyNightFullbright()
-    if not Lighting then return end
-    SafeCall(function()
+    pcall(function()
         Lighting.GlobalShadows = false
         Lighting.ExposureCompensation = math.max(OriginalLighting.ExposureCompensation, 0.36)
         Lighting.Ambient = Color3.fromRGB(212, 212, 218)
@@ -1391,8 +1310,7 @@ local function ApplyNightFullbright()
 end
 
 local function RestoreFullbright()
-    if not Lighting then return end
-    SafeCall(function()
+    pcall(function()
         Lighting.Brightness = OriginalLighting.Brightness
         Lighting.GlobalShadows = OriginalLighting.GlobalShadows
         Lighting.Ambient = OriginalLighting.Ambient
@@ -1405,36 +1323,30 @@ local function RestoreFullbright()
     end)
 end
 
-if RunService then
-    RunService.Heartbeat:Connect(function()
-        if Settings.NoSanityDrain then
-            ApplyNoSanityDrain()
-        end
-        if Settings.NoStaminaDrain then
-            ApplyNoStaminaDrain()
-        end
-    end)
-end
+RunService.Heartbeat:Connect(function()
+    if Settings.NoSanityDrain then
+        ApplyNoSanityDrain()
+    end
+    if Settings.NoStaminaDrain then
+        ApplyNoStaminaDrain()
+    end
+end)
 
-SafeCall(function()
-    task.spawn(function()
-        while task.wait(0.25) do
-            KeepMobileTouchControlsHealthy()
-            if Settings.NoFog then ApplyNoFog() end
-            if Settings.NoSanityDrain then ApplyNoSanityDrain() end if Settings.NoStaminaDrain then ApplyNoStaminaDrain() end
-        end
-    end)
+task.spawn(function()
+    while task.wait(0.25) do
+        KeepMobileTouchControlsHealthy()
+        if Settings.NoFog then ApplyNoFog() end
+        if Settings.NoSanityDrain then ApplyNoSanityDrain() end if Settings.NoStaminaDrain then ApplyNoStaminaDrain() end
+    end
 end)
 
 if LocalPlayer then
     LocalPlayer.CharacterAdded:Connect(function()
-        SafeCall(function()
-            task.wait(1.0)
-            KeepMobileTouchControlsHealthy()
-            if Settings.Fullbright then ApplyNightFullbright() end
-            if Settings.NoFog then ApplyNoFog() end
-            if Settings.NoSanityDrain then ApplyNoSanityDrain() end if Settings.NoStaminaDrain then ApplyNoStaminaDrain() end
-        end)
+        task.wait(1.0)
+        KeepMobileTouchControlsHealthy()
+        if Settings.Fullbright then ApplyNightFullbright() end
+        if Settings.NoFog then ApplyNoFog() end
+        if Settings.NoSanityDrain then ApplyNoSanityDrain() end if Settings.NoStaminaDrain then ApplyNoStaminaDrain() end
     end)
 end
 
@@ -1519,7 +1431,6 @@ local function HasEntityStructure(model)
 end
 
 local function IsPlayerCharacterObj(obj)
-    if not Players then return false end
     local check = obj:IsA("Model") and obj or obj:FindFirstAncestorOfClass("Model")
     while check do
         if Players:GetPlayerFromCharacter(check) then return true end
@@ -1656,7 +1567,7 @@ local function CreateESP(targetModel, bucket, key, displayName, color, outlineCo
     end
     if not primaryPart or not primaryPart:IsA("BasePart") then return end
 
-    SafeCall(function()
+    pcall(function()
         local highlight = Instance.new("Highlight")
         highlight.Name = "SnowHighlight"
         highlight.FillColor = color
@@ -1665,7 +1576,7 @@ local function CreateESP(targetModel, bucket, key, displayName, color, outlineCo
         highlight.OutlineTransparency = 0
         highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
         highlight.Adornee = targetModel
-        highlight.Parent = Env.ProtectedGui
+        highlight.Parent = getgenv().ProtectedGui
 
         local billboard = Instance.new("BillboardGui")
         billboard.Name = "SnowTag"
@@ -1673,7 +1584,7 @@ local function CreateESP(targetModel, bucket, key, displayName, color, outlineCo
         billboard.Size = UDim2.new(0, 135, 0, 42)
         billboard.StudsOffset = Vector3.new(0, 3, 0)
         billboard.AlwaysOnTop = true
-        billboard.Parent = Env.ProtectedGui
+        billboard.Parent = getgenv().ProtectedGui
 
         local textLabel = Instance.new("TextLabel")
         textLabel.Size = UDim2.new(1, 0, 1, 0)
@@ -1704,7 +1615,7 @@ end
 
 local function DestroyEntryList(list)
     for model, data in pairs(list) do
-        SafeCall(function()
+        pcall(function()
             if data.Highlight then data.Highlight:Destroy() end
             if data.Billboard then data.Billboard:Destroy() end
         end)
@@ -1781,7 +1692,7 @@ local function ScanWorld()
     local needSelectedAnimals = anyAnimal and (Settings.AutoShootAnimal or true)
     if not needSelectedAnimals and not Settings.ESP_SpawnHouse and not needGhosts and not Settings.ESP_Treasure then return end
 
-    SafeCall(function()
+    pcall(function()
         for _, obj in ipairs(Workspace:GetDescendants()) do
             IndexSingleObject(obj)
         end
@@ -1798,7 +1709,7 @@ ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.IgnoreGuiInset = true
 ScreenGui.DisplayOrder = 999
 ScreenGui.Enabled = true
-ScreenGui.Parent = Env.ProtectedGui
+ScreenGui.Parent = getgenv().ProtectedGui
 
 local FOVCircleFrame = Instance.new("Frame")
 FOVCircleFrame.Name = "SnowFOVCircle"
@@ -1898,7 +1809,7 @@ end
 local function EnsureGatherCache()
     if GatherCacheReady then return end
     GatherCacheReady = true
-    SafeCall(function()
+    pcall(function()
         for _, obj in ipairs(Workspace:GetDescendants()) do
             RegisterGatherCandidate(obj)
         end
@@ -1907,11 +1818,9 @@ end
 
 Workspace.DescendantAdded:Connect(function(desc)
     if desc:IsA("Model") or desc:IsA("SpawnLocation") or desc:IsA("BasePart") then
-        SafeCall(function()
-            task.defer(function()
-                IndexSingleObject(desc)
-                if GatherCacheReady then RegisterGatherCandidate(desc) end
-            end)
+        task.defer(function()
+            IndexSingleObject(desc)
+            if GatherCacheReady then RegisterGatherCandidate(desc) end
         end)
     end
 end)
@@ -1946,14 +1855,14 @@ local function RunAutoGather()
     local root = char and char:FindFirstChild("HumanoidRootPart")
     if not root then return end
 
-    local now = NowClock()
+    local now = tick()
     local maxGatherDist = Settings.GatherRange
 
     if Settings.AutoChopTree then
         local machete = GetEquippedMachete()
         if machete and (now - LastChopTick >= 0.30) and HasNearbyGatherTarget("Tree", maxGatherDist) then
             LastChopTick = now
-            SafeCall(function() machete:Activate() end)
+            pcall(function() machete:Activate() end)
         end
     end
 
@@ -1961,7 +1870,7 @@ local function RunAutoGather()
         local pick = GetEquippedPickaxe()
         if pick and (now - LastMineTick >= 0.34) and HasNearbyGatherTarget("Rock", maxGatherDist) then
             LastMineTick = now
-            SafeCall(function() pick:Activate() end)
+            pcall(function() pick:Activate() end)
         end
     end
 end
@@ -2148,7 +2057,7 @@ local function LockCameraOntoTarget(aimPart)
     local cam = Workspace.CurrentCamera
     if not cam then return end
 
-    SafeCall(function()
+    pcall(function()
         local currentPos = cam.CFrame.Position
         cam.CFrame = CFrame.lookAt(currentPos, aimPart.Position)
     end)
@@ -2170,13 +2079,11 @@ local function FindBestLockedTarget()
     local viewportSize = cam.ViewportSize
     local screenCenter = Vector2.new(viewportSize.X * 0.5, viewportSize.Y * 0.5)
     local guiInset = Vector2.zero
-    if GuiService then
-        SafeCall(function() guiInset = GuiService:GetGuiInset() end)
-    end
+    pcall(function() guiInset = GuiService:GetGuiInset() end)
     local requireFOV = Settings.ShowFOV
     local radiusLimit = Settings.FOVRadius
     local maxRange = Settings.ShootRange
-    local now = NowClock()
+    local now = tick()
 
     if LockedTargetModel and now < LockedTargetUntil and IsAllowedShootTarget(LockedTargetModel) then
         local stickyPriority = IsValidGhostOnlyModel(LockedTargetModel) and Settings.GhostShootPriority or nil
@@ -2246,70 +2153,66 @@ local function FireAtTarget(targetModel, aimPart)
 
     LockCameraOntoTarget(aimPart)
 
-    local now = NowClock()
+    local now = tick()
     if now - LastShootTick < 0.16 then return end
     LastShootTick = now
 
-    SafeCall(function()
+    pcall(function()
         gun:Activate()
     end)
 end
 
-if RunService then
-    RunService.RenderStepped:Connect(function()
-        local char = LocalPlayer and LocalPlayer.Character
-        local root = char and char:FindFirstChild("HumanoidRootPart")
+RunService.RenderStepped:Connect(function()
+    local char = LocalPlayer and LocalPlayer.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
 
-        local function updateBucket(list)
-            for model, data in pairs(list) do
-                local hum = model and model:FindFirstChildOfClass("Humanoid")
-                local partValid = data.Part and data.Part:IsA("BasePart") and data.Part.Parent ~= nil
-                if not model or not model.Parent or not partValid or (hum and hum.Health <= 0) then
-                    SafeCall(function()
-                        if data.Highlight then data.Highlight:Destroy() end
-                        if data.Billboard then data.Billboard:Destroy() end
-                    end)
-                    list[model] = nil
+    local function updateBucket(list)
+        for model, data in pairs(list) do
+            local hum = model and model:FindFirstChildOfClass("Humanoid")
+            local partValid = data.Part and data.Part:IsA("BasePart") and data.Part.Parent ~= nil
+            if not model or not model.Parent or not partValid or (hum and hum.Health <= 0) then
+                pcall(function()
+                    if data.Highlight then data.Highlight:Destroy() end
+                    if data.Billboard then data.Billboard:Destroy() end
+                end)
+                list[model] = nil
+            else
+                if root and Settings.ShowDistance then
+                    local dist = math.floor((root.Position - data.Part.Position).Magnitude)
+                    data.Label.Text = string.format("%s\n[%d m]", data.BaseName, dist)
                 else
-                    if root and Settings.ShowDistance then
-                        local dist = math.floor((root.Position - data.Part.Position).Magnitude)
-                        data.Label.Text = string.format("%s\n[%d m]", data.BaseName, dist)
-                    else
-                        data.Label.Text = data.BaseName
-                    end
+                    data.Label.Text = data.BaseName
                 end
             end
         end
+    end
 
-        for _, animalList in pairs(ActiveESP.Animals) do
-            updateBucket(animalList)
+    for _, animalList in pairs(ActiveESP.Animals) do
+        updateBucket(animalList)
+    end
+    updateBucket(ActiveESP.SpawnHouse)
+    updateBucket(ActiveESP.Ghost)
+    updateBucket(ActiveESP.Treasure)
+
+    if Settings.NoSanityDrain then ApplyNoSanityDrain() end if Settings.NoStaminaDrain then ApplyNoStaminaDrain() end
+    if Settings.AutoChopTree or Settings.AutoMineRock then RunAutoGather() end
+
+    local equippedGun = GetEquippedGun()
+    if Settings.AutoShoot and equippedGun ~= nil then
+        local targetModel, targetAimPart = FindBestLockedTarget()
+        if targetAimPart then
+            FireAtTarget(targetModel, targetAimPart)
         end
-        updateBucket(ActiveESP.SpawnHouse)
-        updateBucket(ActiveESP.Ghost)
-        updateBucket(ActiveESP.Treasure)
+    end
+end)
 
-        if Settings.NoSanityDrain then ApplyNoSanityDrain() end if Settings.NoStaminaDrain then ApplyNoStaminaDrain() end
-        if Settings.AutoChopTree or Settings.AutoMineRock then RunAutoGather() end
-
-        local equippedGun = GetEquippedGun()
-        if Settings.AutoShoot and equippedGun ~= nil then
-            local targetModel, targetAimPart = FindBestLockedTarget()
-            if targetAimPart then
-                FireAtTarget(targetModel, targetAimPart)
-            end
+task.spawn(function()
+    while task.wait(1.5) do
+        KeepMobileTouchControlsHealthy()
+        if HasAnyAnimalSelected() or Settings.ESP_SpawnHouse or Settings.ESP_Ghost or Settings.ESP_Treasure or Settings.AutoShoot then
+            ScanWorld()
         end
-    end)
-end
-
-SafeCall(function()
-    task.spawn(function()
-        while task.wait(1.5) do
-            KeepMobileTouchControlsHealthy()
-            if HasAnyAnimalSelected() or Settings.ESP_SpawnHouse or Settings.ESP_Ghost or Settings.ESP_Treasure or Settings.AutoShoot then
-                ScanWorld()
-            end
-        end
-    end)
+    end
 end)
 
 -- ==========================================
@@ -2521,6 +2424,8 @@ AvatarImg.Parent = ProfileFrame
 addCorner(AvatarImg, 16)
 addStroke(AvatarImg, Color3.fromRGB(255, 255, 255), 1, 0.2)
 
+-- รูปพื้นหลัง: ID ที่อัปโหลดเป็น Decal ใส่ใน ImageLabel ตรงๆ มักไม่ขึ้น
+-- สคริปต์จะดึง "ID รูปจริง" ออกมาจาก Decal ก่อน แล้วค่อยลอง ID ตรงๆ เป็นตัวสำรอง
 local BackgroundDecalIds = {
     93412740408295,
     127233414375769,
@@ -2528,24 +2433,22 @@ local BackgroundDecalIds = {
 }
 
 local function ResolveDecalTexture(assetId)
-    local getObjs = rawget(_G, "GetObjects") or (type(game.GetObjects) == "function" and game.GetObjects or nil)
-    if type(getObjs) ~= "function" then return nil end
     local texture = nil
-    SafeCall(function()
-        local objects = getObjs(game, "rbxassetid://" .. tostring(assetId))
+    pcall(function()
+        local objects = game:GetObjects("rbxassetid://" .. tostring(assetId))
         local obj = objects and objects[1]
         if obj then
-            SafeCall(function() texture = obj.Texture end)
+            pcall(function() texture = obj.Texture end)
             if not texture or texture == "" then
-                SafeCall(function()
+                pcall(function()
                     local d = obj:FindFirstChildWhichIsA("Decal", true) or obj:FindFirstChildWhichIsA("Texture", true)
                     if d then texture = d.Texture end
                 end)
             end
             if not texture or texture == "" then
-                SafeCall(function() texture = obj.Image end)
+                pcall(function() texture = obj.Image end)
             end
-            SafeCall(function() obj:Destroy() end)
+            pcall(function() obj:Destroy() end)
         end
     end)
     if type(texture) == "string" and texture ~= "" then
@@ -2555,9 +2458,9 @@ local function ResolveDecalTexture(assetId)
 end
 
 local function WaitImageLoaded(imageLabel, timeout)
-    local t0 = NowClock()
-    while imageLabel and imageLabel.Parent and NowClock() - t0 < timeout do
-        local ok, loaded = SafeCall(function() return imageLabel.IsLoaded end)
+    local t0 = tick()
+    while imageLabel and imageLabel.Parent and tick() - t0 < timeout do
+        local ok, loaded = pcall(function() return imageLabel.IsLoaded end)
         if ok and loaded then
             return true
         end
@@ -2566,39 +2469,35 @@ local function WaitImageLoaded(imageLabel, timeout)
     return false
 end
 
-SafeCall(function()
-    task.spawn(function()
-        local candidates = {}
-        for _, id in ipairs(BackgroundDecalIds) do
-            local tex = ResolveDecalTexture(id)
-            if tex then
-                table.insert(candidates, tex)
-            end
+task.spawn(function()
+    local candidates = {}
+    for _, id in ipairs(BackgroundDecalIds) do
+        local tex = ResolveDecalTexture(id)
+        if tex then
+            table.insert(candidates, tex)
         end
-        for _, id in ipairs(BackgroundDecalIds) do
-            table.insert(candidates, "rbxassetid://" .. tostring(id))
-        end
+    end
+    for _, id in ipairs(BackgroundDecalIds) do
+        table.insert(candidates, "rbxassetid://" .. tostring(id))
+    end
 
-        for _, candidate in ipairs(candidates) do
-            if not (BgImage and BgImage.Parent) then return end
-            BgImage.Image = candidate
-            BgImage.Visible = Settings.ShowAnimeBg
-            if WaitImageLoaded(BgImage, 4) then
-                return
-            end
+    for _, candidate in ipairs(candidates) do
+        if not (BgImage and BgImage.Parent) then return end
+        BgImage.Image = candidate
+        BgImage.Visible = Settings.ShowAnimeBg
+        if WaitImageLoaded(BgImage, 4) then
+            return
         end
-    end)
+    end
 end)
 
-if LocalPlayer and Players then
-    SafeCall(function()
-        task.spawn(function()
-            SafeCall(function()
-                local thumb = Players:GetUserThumbnailAsync(LocalPlayer.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
-                if thumb and AvatarImg and AvatarImg.Parent then
-                    AvatarImg.Image = thumb
-                end
-            end)
+if LocalPlayer then
+    task.spawn(function()
+        pcall(function()
+            local thumb = Players:GetUserThumbnailAsync(LocalPlayer.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
+            if thumb and AvatarImg and AvatarImg.Parent then
+                AvatarImg.Image = thumb
+            end
         end)
     end)
 end
@@ -2770,20 +2669,18 @@ do
         end
     end)
 
-    if UserInputService then
-        UserInputService.InputChanged:Connect(function(input)
-            if dragging and input == dragInput then
-                local delta = input.Position - dragStart
-                local scale = math.max(UIScaleObj.Scale, 0.01)
-                MainFrame.Position = UDim2.new(
-                    startPos.X.Scale,
-                    startPos.X.Offset + (delta.X / scale),
-                    startPos.Y.Scale,
-                    startPos.Y.Offset + (delta.Y / scale)
-                )
-            end
-        end)
-    end
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and input == dragInput then
+            local delta = input.Position - dragStart
+            local scale = math.max(UIScaleObj.Scale, 0.01)
+            MainFrame.Position = UDim2.new(
+                startPos.X.Scale,
+                startPos.X.Offset + (delta.X / scale),
+                startPos.Y.Scale,
+                startPos.Y.Offset + (delta.Y / scale)
+            )
+        end
+    end)
 end
 
 do
@@ -2812,20 +2709,18 @@ do
         end
     end)
 
-    if UserInputService then
-        UserInputService.InputChanged:Connect(function(input)
-            if btnDragging and input == btnDragInput then
-                local delta = input.Position - btnDragStart
-                if delta.Magnitude > 8 then movedDuringDrag = true end
-                ReopenBtn.Position = UDim2.new(
-                    btnStartPos.X.Scale,
-                    btnStartPos.X.Offset + delta.X,
-                    btnStartPos.Y.Scale,
-                    btnStartPos.Y.Offset + delta.Y
-                )
-            end
-        end)
-    end
+    UserInputService.InputChanged:Connect(function(input)
+        if btnDragging and input == btnDragInput then
+            local delta = input.Position - btnDragStart
+            if delta.Magnitude > 8 then movedDuringDrag = true end
+            ReopenBtn.Position = UDim2.new(
+                btnStartPos.X.Scale,
+                btnStartPos.X.Offset + delta.X,
+                btnStartPos.Y.Scale,
+                btnStartPos.Y.Offset + delta.Y
+            )
+        end
+    end)
 
     ReopenBtn.MouseButton1Click:Connect(function()
         if not movedDuringDrag then
@@ -3158,19 +3053,17 @@ local function createSlider(parent, titleKey, minVal, maxVal, defaultVal, suffix
         end
     end)
 
-    if UserInputService then
-        UserInputService.InputChanged:Connect(function(input)
-            if sliding and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-                updateFromX(input.Position.X, true)
-            end
-        end)
+    UserInputService.InputChanged:Connect(function(input)
+        if sliding and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            updateFromX(input.Position.X, true)
+        end
+    end)
 
-        UserInputService.InputEnded:Connect(function(input)
-            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-                sliding = false
-            end
-        end)
-    end
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            sliding = false
+        end
+    end)
 
     return row
 end
@@ -3879,25 +3772,17 @@ local function DumpStatInfo()
         table.insert(lines, s)
     end
 
-    local hasGc = type(rawget(_G, "getgc") or (type(getgc) == "function" and getgc or nil)) == "function"
-    local hasGetConn = type(rawget(_G, "getconnections") or (type(getconnections) == "function" and getconnections or nil)) == "function"
-    local setClipFn = rawget(_G, "setclipboard") or (type(setclipboard) == "function" and setclipboard or nil)
-    local toClipFn = rawget(_G, "toclipboard") or (type(toclipboard) == "function" and toclipboard or nil)
-    local writeFileFn = rawget(_G, "writefile") or (type(writefile) == "function" and writefile or nil)
-    local hasClip = type(setClipFn) == "function" or type(toClipFn) == "function"
-
     add("== SNOW HUB DUMP ==")
-    add("getgc=" .. tostring(hasGc) .. " getconnections=" .. tostring(hasGetConn) .. " setclipboard=" .. tostring(hasClip))
+    add("getgc=" .. tostring(getgc ~= nil) .. " getconnections=" .. tostring(getconnections ~= nil) .. " setclipboard=" .. tostring(setclipboard ~= nil))
     add("GC hits=" .. tostring(#GcHits))
     for i, hit in ipairs(GcHits) do
         if i > 20 then break end
-        local okV, curV = SafeCall(rawget, hit.t, hit.key)
-        add(string.format("  gc %s.%s (%s) = %s", hit.group, hit.key, hit.kind, tostring(okV and curV or nil)))
+        add(string.format("  gc %s.%s (%s) = %s", hit.group, hit.key, hit.kind, tostring(rawget(hit.t, hit.key))))
     end
 
     local function dumpAttrs(inst, label)
         if not inst then return end
-        SafeCall(function()
+        pcall(function()
             for name, val in pairs(inst:GetAttributes()) do
                 add(string.format("ATTR %s.%s = %s", label, name, tostring(val)))
             end
@@ -3912,7 +3797,7 @@ local function DumpStatInfo()
     local function dumpValues(root, label)
         if not root then return end
         local n = 0
-        SafeCall(function()
+        pcall(function()
             for _, d in ipairs(root:GetDescendants()) do
                 if d:IsA("ValueBase") and n < 80 then
                     n += 1
@@ -3927,7 +3812,7 @@ local function DumpStatInfo()
     local playerGui = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
     if playerGui then
         local n = 0
-        SafeCall(function()
+        pcall(function()
             for _, d in ipairs(playerGui:GetDescendants()) do
                 if (IsSanityName(d.Name) or IsStaminaName(d.Name)) and not IsCustomHubGui(d) and n < 60 then
                     n += 1
@@ -3945,28 +3830,15 @@ local function DumpStatInfo()
     end
 
     local text = table.concat(lines, "\n")
-    SafeCall(function() print(text) end)
-    SafeCall(function()
-        if type(setClipFn) == "function" then
-            setClipFn(text)
-        elseif type(toClipFn) == "function" then
-            toClipFn(text)
-        end
-    end)
-    SafeCall(function()
-        if type(writeFileFn) == "function" then
-            writeFileFn("SnowHub_Dump.txt", text)
-        end
-    end)
-    SafeCall(function()
-        local starter = game:GetService("StarterGui")
-        if starter then
-            starter:SetCore("SendNotification", {
-                Title = "SNOW HUB",
-                Text = "Dump copied (clipboard / SnowHub_Dump.txt)",
-                Duration = 5
-            })
-        end
+    pcall(function() print(text) end)
+    pcall(function() if setclipboard then setclipboard(text) end end)
+    pcall(function() if writefile then writefile("SnowHub_Dump.txt", text) end end)
+    pcall(function()
+        game:GetService("StarterGui"):SetCore("SendNotification", {
+            Title = "SNOW HUB",
+            Text = "Dump copied (clipboard / SnowHub_Dump.txt)",
+            Duration = 5
+        })
     end)
 end
 
@@ -3988,10 +3860,8 @@ do
     _, setDumpState = createToggle(VisualCard, "DumpTitle", "DumpDesc", false, 90, function(state)
         if state then
             DumpStatInfo()
-            SafeCall(function()
-                task.delay(0.8, function()
-                    if setDumpState then setDumpState(false) end
-                end)
+            task.delay(0.8, function()
+                if setDumpState then setDumpState(false) end
             end)
         end
     end)
@@ -4024,20 +3894,3 @@ MainFrame.Visible = true
 ReopenBtn.Visible = false
 KeepMobileTouchControlsHealthy()
 PlayClickSound(1.08)
-end
-
-local started = SafeCall(function()
-    if type(task) == "table" and type(task.spawn) == "function" then
-        task.spawn(function()
-            SafeCall(StartSnowHubMain)
-        end)
-    else
-        coroutine.wrap(function()
-            SafeCall(StartSnowHubMain)
-        end)()
-    end
-end)
-
-if not started then
-    SafeCall(StartSnowHubMain)
-end
