@@ -1,5 +1,5 @@
 --[[
-    SNOW HUB - Mobile Edition (Anime Background 103676932045884 ZIndex Fixed + Touch Safe + Auto Shoot Under Auto Mine + Ghost/Zombie & Selected ESP Animal + FOV Optional Filter + Default Range 65 + Default FOV 40px)
+    SNOW HUB - Mobile Edition (Full Script • Anime Background 103676932045884 + Touch Safe + Auto Shoot Under Auto Mine + Ghost/Zombie & Selected ESP Animal + FOV Optional Filter + Default Range 65 + Default FOV 40px)
 ]]
 
 if not getgenv().ProtectedGui then
@@ -1772,6 +1772,20 @@ end
 local Pages = {}
 local NavButtons = {}
 
+local function setActiveTab(name)
+    if not Pages[name] or not NavButtons[name] then return end
+    for tabName, p in pairs(Pages) do
+        local active = (tabName == name)
+        p.Visible = active
+        NavButtons[tabName].Button.BackgroundTransparency = active and 0.25 or 1
+        NavButtons[tabName].Stroke.Transparency = active and 0.35 or 1
+        NavButtons[tabName].Indicator.BackgroundTransparency = active and 0 or 1
+        NavButtons[tabName].Label.TextColor3 = active and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(185, 185, 190)
+        NavButtons[tabName].Label.Font = active and Enum.Font.GothamBold or Enum.Font.GothamMedium
+    end
+    PageTitleLabel.Text = (NavButtons[name].IconText or "") .. "  " .. name
+end
+
 local function createTab(name, iconText, order)
     local btn = Instance.new("TextButton")
     btn.Name = name .. "Nav"
@@ -1828,16 +1842,7 @@ local function createTab(name, iconText, order)
     pageLayout.Parent = page
 
     btn.MouseButton1Click:Connect(function()
-        for tabName, p in pairs(Pages) do
-            local active = (tabName == name)
-            p.Visible = active
-            NavButtons[tabName].Button.BackgroundTransparency = active and 0.25 or 1
-            NavButtons[tabName].Stroke.Transparency = active and 0.35 or 1
-            NavButtons[tabName].Indicator.BackgroundTransparency = active and 0 or 1
-            NavButtons[tabName].Label.TextColor3 = active and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(185, 185, 190)
-            NavButtons[tabName].Label.Font = active and Enum.Font.GothamBold or Enum.Font.GothamMedium
-        end
-        PageTitleLabel.Text = iconText .. "  " .. name
+        setActiveTab(name)
     end)
 
     Pages[name] = page
@@ -1845,7 +1850,8 @@ local function createTab(name, iconText, order)
         Button = btn,
         Stroke = btnStroke,
         Indicator = indicator,
-        Label = label
+        Label = label,
+        IconText = iconText
     }
     return page
 end
@@ -2466,5 +2472,5 @@ SearchInput:GetPropertyChangedSignal("Text"):Connect(function()
     end
 end)
 
-NavButtons["ทั่วไป"].Button:MouseButton1Click()
+setActiveTab("ทั่วไป")
 KeepMobileTouchControlsHealthy()
