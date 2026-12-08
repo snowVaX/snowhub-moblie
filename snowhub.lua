@@ -1393,17 +1393,47 @@ BgImage.BackgroundTransparency = 0
 BgImage.BorderSizePixel = 0
 BgImage.ScaleType = Enum.ScaleType.Crop
 BgImage.ImageTransparency = 0
-local BG_ASSET_ID = "rbxassetid://93412740408295"
-local BG_URL = "" -- ใส่ลิงก์รูปตรง (.jpg/.png) ไว้สำรอง ถ้า Roblox โหลดรูปไม่ขึ้น
-BgImage.Image = BG_ASSET_ID
+-- ไอดีที่ได้จาก Creator Hub เป็นประเภท "สติกเกอร์" (Decal) ต้องแปลงเป็น Image ก่อนถึงจะขึ้นใน ImageLabel
+local BG_DECAL_IDS = {93412740408295, 127233414375769, 140211907136680}
+local BG_URL = "" -- ใส่ลิงก์รูปตรง (.jpg/.png) ไว้สำรอง ถ้าแปลงจาก Decal ไม่สำเร็จ
+
+local function ResolveDecalToImage(id)
+    local ok, tex = pcall(function()
+        local objs = game:GetObjects("rbxassetid://" .. id)
+        local o = objs and objs[1]
+        if not o then return nil end
+        if o:IsA("Decal") or o:IsA("Texture") then return o.Texture end
+        if o:IsA("ImageLabel") or o:IsA("ImageButton") then return o.Image end
+        local inner = o:FindFirstChildWhichIsA("Decal", true) or o:FindFirstChildWhichIsA("Texture", true)
+        if inner then return inner.Texture end
+        return nil
+    end)
+    if ok and type(tex) == "string" and tex ~= "" then
+        return tex
+    end
+    return nil
+end
+
+BgImage.Image = "rbxassetid://" .. BG_DECAL_IDS[1]
 
 task.spawn(function()
-    local t0 = tick()
-    while tick() - t0 < 4 and not BgImage.IsLoaded do
-        task.wait(0.2)
+    for _, id in ipairs(BG_DECAL_IDS) do
+        local resolved = ResolveDecalToImage(id)
+        print("[SnowHub] Decal", id, "->", resolved)
+        if resolved then
+            BgImage.Image = resolved
+            local t0 = tick()
+            while tick() - t0 < 3 and not BgImage.IsLoaded do
+                task.wait(0.2)
+            end
+            if BgImage.IsLoaded then
+                print("[SnowHub] โหลดรูปพื้นหลังสำเร็จ:", resolved)
+                return
+            end
+        end
     end
-    print("[SnowHub] BgImage IsLoaded =", BgImage.IsLoaded)
-    if not BgImage.IsLoaded and BG_URL ~= "" then
+
+    if BG_URL ~= "" then
         local ok, res = pcall(function()
             local data = game:HttpGet(BG_URL)
             writefile("SnowHubBg.jpg", data)
@@ -1415,6 +1445,8 @@ task.spawn(function()
         else
             warn("[SnowHub] โหลดรูปสำรองไม่สำเร็จ:", res)
         end
+    else
+        warn("[SnowHub] แปลง Decal เป็น Image ไม่สำเร็จ ลองใส่ BG_URL หรือใช้ Image ID จริง")
     end
 end)
 BgImage.ZIndex = 3
