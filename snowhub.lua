@@ -11,6 +11,22 @@ local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = pcall(function() return game:GetService("ReplicatedStorage") end) and game:GetService("ReplicatedStorage") or nil
 local LocalPlayer = Players.LocalPlayer
 
+-- ตัวเก็บค่าร่วม: executor มือถือบางตัวไม่มี getgenv จึงใช้ _G หรือตารางว่างแทน (กัน error attempt to call a nil value)
+local SnowEnv = {}
+do
+    local ok, env = pcall(function()
+        if getgenv then
+            return getgenv()
+        end
+        return nil
+    end)
+    if ok and type(env) == "table" then
+        SnowEnv = env
+    elseif type(_G) == "table" then
+        SnowEnv = _G
+    end
+end
+
 local function ResolveGuiParent()
     local ok, res = pcall(function()
         if gethui then
@@ -35,8 +51,8 @@ local function ResolveGuiParent()
     return LocalPlayer:WaitForChild("PlayerGui", 10)
 end
 
-if not getgenv().ProtectedGui then
-    getgenv().ProtectedGui = ResolveGuiParent()
+if not SnowEnv.ProtectedGui then
+    SnowEnv.ProtectedGui = ResolveGuiParent()
 end
 
 -- ==========================================
@@ -63,7 +79,7 @@ local function GetClickSoundParent()
         return game:GetService("SoundService")
     end)
     if ok and soundSvc then return soundSvc end
-    return getgenv().ProtectedGui
+    return SnowEnv.ProtectedGui
 end
 
 local function EnsureClickSound()
@@ -1576,7 +1592,7 @@ local function CreateESP(targetModel, bucket, key, displayName, color, outlineCo
         highlight.OutlineTransparency = 0
         highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
         highlight.Adornee = targetModel
-        highlight.Parent = getgenv().ProtectedGui
+        highlight.Parent = SnowEnv.ProtectedGui
 
         local billboard = Instance.new("BillboardGui")
         billboard.Name = "SnowTag"
@@ -1584,7 +1600,7 @@ local function CreateESP(targetModel, bucket, key, displayName, color, outlineCo
         billboard.Size = UDim2.new(0, 135, 0, 42)
         billboard.StudsOffset = Vector3.new(0, 3, 0)
         billboard.AlwaysOnTop = true
-        billboard.Parent = getgenv().ProtectedGui
+        billboard.Parent = SnowEnv.ProtectedGui
 
         local textLabel = Instance.new("TextLabel")
         textLabel.Size = UDim2.new(1, 0, 1, 0)
@@ -1709,7 +1725,7 @@ ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.IgnoreGuiInset = true
 ScreenGui.DisplayOrder = 999
 ScreenGui.Enabled = true
-ScreenGui.Parent = getgenv().ProtectedGui
+ScreenGui.Parent = SnowEnv.ProtectedGui
 
 local FOVCircleFrame = Instance.new("Frame")
 FOVCircleFrame.Name = "SnowFOVCircle"
