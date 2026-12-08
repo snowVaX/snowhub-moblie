@@ -1,5 +1,5 @@
 --[[
-    SNOW HUB - Mobile Edition (Anime Background 103676932045884 + Touch Safe + Auto Shoot Under Auto Mine + Ghost/Zombie & Selected ESP Animal + FOV Optional Filter + Default Range 65 + Default FOV 40px)
+    SNOW HUB - Mobile Edition (Anime Background 103676932045884 ZIndex Fixed + Touch Safe + Auto Shoot Under Auto Mine + Ghost/Zombie & Selected ESP Animal + FOV Optional Filter + Default Range 65 + Default FOV 40px)
 ]]
 
 if not getgenv().ProtectedGui then
@@ -1374,7 +1374,7 @@ MainFrame.Size = UDim2.fromOffset(620, 415)
 MainFrame.AnchorPoint = Vector2.new(0.5, 0.5)
 MainFrame.Position = UDim2.fromScale(0.5, 0.5)
 MainFrame.BackgroundColor3 = Color3.fromRGB(12, 12, 13)
-MainFrame.BackgroundTransparency = 0.2
+MainFrame.BackgroundTransparency = 1
 MainFrame.BorderSizePixel = 0
 MainFrame.ClipsDescendants = true
 MainFrame.Active = true
@@ -1389,13 +1389,14 @@ BgImage.Name = "SnowAnimeBg"
 BgImage.Size = UDim2.fromScale(1, 1)
 BgImage.Position = UDim2.fromScale(0, 0)
 BgImage.BackgroundColor3 = Color3.fromRGB(14, 14, 16)
-BgImage.BackgroundTransparency = 0.25
+BgImage.BackgroundTransparency = 0
 BgImage.BorderSizePixel = 0
 BgImage.ScaleType = Enum.ScaleType.Crop
-BgImage.ImageTransparency = 0.12
+BgImage.ImageTransparency = 0
 BgImage.Image = "rbxassetid://103676932045884"
-BgImage.ZIndex = 2
+BgImage.ZIndex = 3
 BgImage.Parent = MainFrame
+addCorner(BgImage, 12)
 
 local BgTint = Instance.new("Frame")
 BgTint.Name = "SnowAnimeTint"
@@ -1404,8 +1405,9 @@ BgTint.Position = UDim2.fromScale(0, 0)
 BgTint.BackgroundColor3 = Color3.fromRGB(10, 10, 12)
 BgTint.BackgroundTransparency = 0.35
 BgTint.BorderSizePixel = 0
-BgTint.ZIndex = 2
+BgTint.ZIndex = 4
 BgTint.Parent = MainFrame
+addCorner(BgTint, 12)
 
 local UIScaleObj = Instance.new("UIScale")
 UIScaleObj.Parent = MainFrame
@@ -1435,7 +1437,7 @@ Sidebar.Position = UDim2.new(0, 0, 0, 0)
 Sidebar.BackgroundColor3 = Color3.fromRGB(15, 15, 16)
 Sidebar.BackgroundTransparency = 0.48
 Sidebar.BorderSizePixel = 0
-Sidebar.ZIndex = 3
+Sidebar.ZIndex = 5
 Sidebar.Parent = MainFrame
 addCorner(Sidebar, 12)
 
@@ -1445,7 +1447,7 @@ VerticalDivider.Position = UDim2.new(0, SidebarWidth, 0, 0)
 VerticalDivider.BackgroundColor3 = Color3.fromRGB(240, 240, 240)
 VerticalDivider.BackgroundTransparency = 0.25
 VerticalDivider.BorderSizePixel = 0
-VerticalDivider.ZIndex = 4
+VerticalDivider.ZIndex = 6
 VerticalDivider.Parent = MainFrame
 
 local BrandFrame = Instance.new("Frame")
@@ -1453,7 +1455,7 @@ BrandFrame.Size = UDim2.new(1, -16, 0, 44)
 BrandFrame.Position = UDim2.new(0, 8, 0, 8)
 BrandFrame.BackgroundTransparency = 1
 BrandFrame.Active = true
-BrandFrame.ZIndex = 4
+BrandFrame.ZIndex = 6
 BrandFrame.Parent = Sidebar
 
 local BrandBadge = Instance.new("Frame")
@@ -1461,7 +1463,7 @@ BrandBadge.Size = UDim2.fromOffset(32, 32)
 BrandBadge.Position = UDim2.new(0, 2, 0.5, -16)
 BrandBadge.BackgroundColor3 = Color3.fromRGB(24, 24, 26)
 BrandBadge.BackgroundTransparency = 0.25
-BrandBadge.ZIndex = 4
+BrandBadge.ZIndex = 6
 BrandBadge.Parent = BrandFrame
 addCorner(BrandBadge, 8)
 addStroke(BrandBadge, Color3.fromRGB(235, 235, 235), 1.2, 0.15)
@@ -1473,7 +1475,7 @@ BrandIcon.Text = "❄"
 BrandIcon.TextColor3 = Color3.fromRGB(255, 255, 255)
 BrandIcon.Font = Enum.Font.GothamBold
 BrandIcon.TextSize = 15
-BrandIcon.ZIndex = 5
+BrandIcon.ZIndex = 7
 BrandIcon.Parent = BrandBadge
 
 local BrandTitle = Instance.new("TextLabel")
@@ -1485,7 +1487,7 @@ BrandTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
 BrandTitle.TextXAlignment = Enum.TextXAlignment.Left
 BrandTitle.Font = Enum.Font.GothamBold
 BrandTitle.TextSize = 14
-BrandTitle.ZIndex = 5
+BrandTitle.ZIndex = 7
 BrandTitle.Parent = BrandFrame
 
 local SearchBoxFrame = Instance.new("Frame")
@@ -1493,7 +1495,7 @@ SearchBoxFrame.Size = UDim2.new(1, -20, 0, 30)
 SearchBoxFrame.Position = UDim2.new(0, 10, 0, 56)
 SearchBoxFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 22)
 SearchBoxFrame.BackgroundTransparency = 0.35
-SearchBoxFrame.ZIndex = 4
+SearchBoxFrame.ZIndex = 6
 SearchBoxFrame.Parent = Sidebar
 addCorner(SearchBoxFrame, 7)
 addStroke(SearchBoxFrame, Color3.fromRGB(220, 220, 220), 1.1, 0.35)
@@ -1510,14 +1512,14 @@ SearchInput.TextXAlignment = Enum.TextXAlignment.Left
 SearchInput.Font = Enum.Font.Gotham
 SearchInput.TextSize = 12
 SearchInput.ClearTextOnFocus = false
-SearchInput.ZIndex = 5
+SearchInput.ZIndex = 7
 SearchInput.Parent = SearchBoxFrame
 
 local NavContainer = Instance.new("Frame")
 NavContainer.Size = UDim2.new(1, -16, 1, -154)
 NavContainer.Position = UDim2.new(0, 8, 0, 96)
 NavContainer.BackgroundTransparency = 1
-NavContainer.ZIndex = 4
+NavContainer.ZIndex = 6
 NavContainer.Parent = Sidebar
 
 local NavLayout = Instance.new("UIListLayout")
@@ -1530,7 +1532,7 @@ ProfileFrame.Size = UDim2.new(1, -16, 0, 48)
 ProfileFrame.Position = UDim2.new(0, 8, 1, -56)
 ProfileFrame.BackgroundColor3 = Color3.fromRGB(18, 18, 20)
 ProfileFrame.BackgroundTransparency = 0.35
-ProfileFrame.ZIndex = 4
+ProfileFrame.ZIndex = 6
 ProfileFrame.Parent = Sidebar
 addCorner(ProfileFrame, 8)
 addStroke(ProfileFrame, Color3.fromRGB(220, 220, 220), 1.1, 0.35)
@@ -1540,7 +1542,7 @@ AvatarImg.Size = UDim2.fromOffset(32, 32)
 AvatarImg.Position = UDim2.new(0, 8, 0.5, -16)
 AvatarImg.BackgroundColor3 = Color3.fromRGB(30, 30, 34)
 AvatarImg.Image = Players:GetUserThumbnailAsync(LocalPlayer.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
-AvatarImg.ZIndex = 5
+AvatarImg.ZIndex = 7
 AvatarImg.Parent = ProfileFrame
 addCorner(AvatarImg, 16)
 addStroke(AvatarImg, Color3.fromRGB(255, 255, 255), 1, 0.2)
@@ -1555,7 +1557,7 @@ ProfileName.TextXAlignment = Enum.TextXAlignment.Left
 ProfileName.Font = Enum.Font.GothamBold
 ProfileName.TextSize = 12
 ProfileName.TextTruncate = Enum.TextTruncate.AtEnd
-ProfileName.ZIndex = 5
+ProfileName.ZIndex = 7
 ProfileName.Parent = ProfileFrame
 
 local ProfileSub = Instance.new("TextLabel")
@@ -1567,7 +1569,7 @@ ProfileSub.TextColor3 = Color3.fromRGB(170, 170, 175)
 ProfileSub.TextXAlignment = Enum.TextXAlignment.Left
 ProfileSub.Font = Enum.Font.Gotham
 ProfileSub.TextSize = 10
-ProfileSub.ZIndex = 5
+ProfileSub.ZIndex = 7
 ProfileSub.Parent = ProfileFrame
 
 local ContentArea = Instance.new("Frame")
@@ -1575,7 +1577,7 @@ ContentArea.Name = "ContentArea"
 ContentArea.Size = UDim2.new(1, -SidebarWidth, 1, 0)
 ContentArea.Position = UDim2.new(0, SidebarWidth, 0, 0)
 ContentArea.BackgroundTransparency = 1
-ContentArea.ZIndex = 3
+ContentArea.ZIndex = 5
 ContentArea.Parent = MainFrame
 
 local TopBar = Instance.new("Frame")
@@ -1584,7 +1586,7 @@ TopBar.Size = UDim2.new(1, 0, 0, 46)
 TopBar.Position = UDim2.new(0, 0, 0, 0)
 TopBar.BackgroundTransparency = 1
 TopBar.Active = true
-TopBar.ZIndex = 4
+TopBar.ZIndex = 6
 TopBar.Parent = ContentArea
 
 local TopDivider = Instance.new("Frame")
@@ -1593,7 +1595,7 @@ TopDivider.Position = UDim2.new(0, 0, 1, 0)
 TopDivider.BackgroundColor3 = Color3.fromRGB(235, 235, 235)
 TopDivider.BackgroundTransparency = 0.3
 TopDivider.BorderSizePixel = 0
-TopDivider.ZIndex = 4
+TopDivider.ZIndex = 6
 TopDivider.Parent = TopBar
 
 local PageTitleLabel = Instance.new("TextLabel")
@@ -1605,7 +1607,7 @@ PageTitleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
 PageTitleLabel.TextXAlignment = Enum.TextXAlignment.Left
 PageTitleLabel.Font = Enum.Font.GothamBold
 PageTitleLabel.TextSize = 15
-PageTitleLabel.ZIndex = 5
+PageTitleLabel.ZIndex = 7
 PageTitleLabel.Parent = TopBar
 
 local MinBtn = Instance.new("TextButton")
@@ -1617,7 +1619,7 @@ MinBtn.Text = "—"
 MinBtn.TextColor3 = Color3.fromRGB(240, 240, 240)
 MinBtn.Font = Enum.Font.GothamBold
 MinBtn.TextSize = 14
-MinBtn.ZIndex = 5
+MinBtn.ZIndex = 7
 MinBtn.Parent = TopBar
 addCorner(MinBtn, 6)
 addStroke(MinBtn, Color3.fromRGB(220, 220, 220), 1, 0.35)
@@ -1631,7 +1633,7 @@ CloseBtn.Text = "✕"
 CloseBtn.TextColor3 = Color3.fromRGB(240, 240, 240)
 CloseBtn.Font = Enum.Font.GothamBold
 CloseBtn.TextSize = 14
-CloseBtn.ZIndex = 5
+CloseBtn.ZIndex = 7
 CloseBtn.Parent = TopBar
 addCorner(CloseBtn, 6)
 addStroke(CloseBtn, Color3.fromRGB(220, 220, 220), 1, 0.35)
@@ -1779,7 +1781,7 @@ local function createTab(name, iconText, order)
     btn.BackgroundTransparency = 1
     btn.Text = ""
     btn.AutoButtonColor = false
-    btn.ZIndex = 5
+    btn.ZIndex = 7
     btn.Parent = NavContainer
     addCorner(btn, 7)
 
@@ -1791,7 +1793,7 @@ local function createTab(name, iconText, order)
     indicator.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
     indicator.BackgroundTransparency = 1
     indicator.BorderSizePixel = 0
-    indicator.ZIndex = 6
+    indicator.ZIndex = 8
     indicator.Parent = btn
     addCorner(indicator, 2)
 
@@ -1804,7 +1806,7 @@ local function createTab(name, iconText, order)
     label.TextXAlignment = Enum.TextXAlignment.Left
     label.Font = Enum.Font.GothamMedium
     label.TextSize = 13
-    label.ZIndex = 6
+    label.ZIndex = 8
     label.Parent = btn
 
     local page = Instance.new("ScrollingFrame")
@@ -1817,7 +1819,7 @@ local function createTab(name, iconText, order)
     page.CanvasSize = UDim2.new(0, 0, 0, 0)
     page.AutomaticCanvasSize = Enum.AutomaticSize.Y
     page.Visible = false
-    page.ZIndex = 4
+    page.ZIndex = 6
     page.Parent = ContentArea
 
     local pageLayout = Instance.new("UIListLayout")
@@ -1856,7 +1858,7 @@ local function createCard(parent, title, order)
     card.LayoutOrder = order
     card.BackgroundColor3 = Color3.fromRGB(17, 17, 19)
     card.BackgroundTransparency = 0.42
-    card.ZIndex = 5
+    card.ZIndex = 7
     card.Parent = parent
     addCorner(card, 9)
     addStroke(card, Color3.fromRGB(235, 235, 235), 1.2, 0.25)
@@ -1882,7 +1884,7 @@ local function createCard(parent, title, order)
     header.TextXAlignment = Enum.TextXAlignment.Left
     header.Font = Enum.Font.GothamBold
     header.TextSize = 13
-    header.ZIndex = 6
+    header.ZIndex = 8
     header.Parent = card
 
     return card
@@ -1894,7 +1896,7 @@ local function createToggle(parent, title, desc, defaultValue, order, onToggle)
     row.LayoutOrder = order
     row.BackgroundColor3 = Color3.fromRGB(23, 23, 26)
     row.BackgroundTransparency = 0.36
-    row.ZIndex = 6
+    row.ZIndex = 8
     row.Parent = parent
     addCorner(row, 7)
     addStroke(row, Color3.fromRGB(215, 215, 220), 0.9, 0.55)
@@ -1908,7 +1910,7 @@ local function createToggle(parent, title, desc, defaultValue, order, onToggle)
     tLabel.TextXAlignment = Enum.TextXAlignment.Left
     tLabel.Font = Enum.Font.GothamSemibold
     tLabel.TextSize = 12
-    tLabel.ZIndex = 7
+    tLabel.ZIndex = 9
     tLabel.Parent = row
 
     local dLabel = Instance.new("TextLabel")
@@ -1920,7 +1922,7 @@ local function createToggle(parent, title, desc, defaultValue, order, onToggle)
     dLabel.TextXAlignment = Enum.TextXAlignment.Left
     dLabel.Font = Enum.Font.Gotham
     dLabel.TextSize = 10
-    dLabel.ZIndex = 7
+    dLabel.ZIndex = 9
     dLabel.Parent = row
 
     local state = defaultValue or false
@@ -1931,7 +1933,7 @@ local function createToggle(parent, title, desc, defaultValue, order, onToggle)
     pill.BackgroundColor3 = state and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(45, 45, 50)
     pill.Text = ""
     pill.AutoButtonColor = false
-    pill.ZIndex = 7
+    pill.ZIndex = 9
     pill.Parent = row
     addCorner(pill, 11)
     addStroke(pill, Color3.fromRGB(240, 240, 240), 1, 0.25)
@@ -1941,7 +1943,7 @@ local function createToggle(parent, title, desc, defaultValue, order, onToggle)
     knob.Position = state and UDim2.new(1, -19, 0.5, -8) or UDim2.new(0, 3, 0.5, -8)
     knob.BackgroundColor3 = state and Color3.fromRGB(15, 15, 17) or Color3.fromRGB(235, 235, 235)
     knob.BorderSizePixel = 0
-    knob.ZIndex = 8
+    knob.ZIndex = 10
     knob.Parent = pill
     addCorner(knob, 8)
 
@@ -1963,7 +1965,7 @@ local function createSlider(parent, title, minVal, maxVal, defaultVal, suffix, o
     row.LayoutOrder = order
     row.BackgroundColor3 = Color3.fromRGB(23, 23, 26)
     row.BackgroundTransparency = 0.36
-    row.ZIndex = 6
+    row.ZIndex = 8
     row.Parent = parent
     addCorner(row, 7)
     addStroke(row, Color3.fromRGB(215, 215, 220), 0.9, 0.55)
@@ -1977,7 +1979,7 @@ local function createSlider(parent, title, minVal, maxVal, defaultVal, suffix, o
     tLabel.TextXAlignment = Enum.TextXAlignment.Left
     tLabel.Font = Enum.Font.GothamSemibold
     tLabel.TextSize = 12
-    tLabel.ZIndex = 7
+    tLabel.ZIndex = 9
     tLabel.Parent = row
 
     local vLabel = Instance.new("TextLabel")
@@ -1989,7 +1991,7 @@ local function createSlider(parent, title, minVal, maxVal, defaultVal, suffix, o
     vLabel.TextXAlignment = Enum.TextXAlignment.Right
     vLabel.Font = Enum.Font.GothamBold
     vLabel.TextSize = 12
-    vLabel.ZIndex = 7
+    vLabel.ZIndex = 9
     vLabel.Parent = row
 
     local track = Instance.new("TextButton")
@@ -1998,7 +2000,7 @@ local function createSlider(parent, title, minVal, maxVal, defaultVal, suffix, o
     track.BackgroundColor3 = Color3.fromRGB(45, 45, 50)
     track.Text = ""
     track.AutoButtonColor = false
-    track.ZIndex = 7
+    track.ZIndex = 9
     track.Parent = row
     addCorner(track, 6)
 
@@ -2006,7 +2008,7 @@ local function createSlider(parent, title, minVal, maxVal, defaultVal, suffix, o
     fill.Size = UDim2.new((defaultVal - minVal) / (maxVal - minVal), 0, 1, 0)
     fill.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
     fill.BorderSizePixel = 0
-    fill.ZIndex = 8
+    fill.ZIndex = 10
     fill.Parent = track
     addCorner(fill, 6)
 
@@ -2016,7 +2018,7 @@ local function createSlider(parent, title, minVal, maxVal, defaultVal, suffix, o
     knob.Position = UDim2.new((defaultVal - minVal) / (maxVal - minVal), 0, 0.5, 0)
     knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
     knob.BorderSizePixel = 0
-    knob.ZIndex = 9
+    knob.ZIndex = 10
     knob.Parent = track
     addCorner(knob, 9)
     addStroke(knob, Color3.fromRGB(15, 15, 17), 1.5, 0)
@@ -2063,7 +2065,7 @@ local function createAutoShootSubMenu(parent, order)
     container.AutomaticSize = Enum.AutomaticSize.Y
     container.LayoutOrder = order
     container.BackgroundTransparency = 1
-    container.ZIndex = 6
+    container.ZIndex = 8
     container.Parent = parent
 
     local layout = Instance.new("UIListLayout")
@@ -2076,7 +2078,7 @@ local function createAutoShootSubMenu(parent, order)
     mainRow.LayoutOrder = 1
     mainRow.BackgroundColor3 = Color3.fromRGB(23, 23, 26)
     mainRow.BackgroundTransparency = 0.36
-    mainRow.ZIndex = 6
+    mainRow.ZIndex = 8
     mainRow.Parent = container
     addCorner(mainRow, 7)
     addStroke(mainRow, Color3.fromRGB(230, 230, 235), 1.1, 0.35)
@@ -2090,7 +2092,7 @@ local function createAutoShootSubMenu(parent, order)
     tLabel.TextXAlignment = Enum.TextXAlignment.Left
     tLabel.Font = Enum.Font.GothamSemibold
     tLabel.TextSize = 12
-    tLabel.ZIndex = 7
+    tLabel.ZIndex = 9
     tLabel.Parent = mainRow
 
     local dLabel = Instance.new("TextLabel")
@@ -2103,7 +2105,7 @@ local function createAutoShootSubMenu(parent, order)
     dLabel.Font = Enum.Font.Gotham
     dLabel.TextSize = 10
     dLabel.TextTruncate = Enum.TextTruncate.AtEnd
-    dLabel.ZIndex = 7
+    dLabel.ZIndex = 9
     dLabel.Parent = mainRow
 
     local subBtn = Instance.new("TextButton")
@@ -2115,7 +2117,7 @@ local function createAutoShootSubMenu(parent, order)
     subBtn.Font = Enum.Font.GothamBold
     subBtn.TextSize = 12
     subBtn.AutoButtonColor = false
-    subBtn.ZIndex = 7
+    subBtn.ZIndex = 9
     subBtn.Parent = mainRow
     addCorner(subBtn, 6)
     addStroke(subBtn, Color3.fromRGB(220, 220, 225), 0.9, 0.45)
@@ -2127,7 +2129,7 @@ local function createAutoShootSubMenu(parent, order)
     pill.BackgroundColor3 = state and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(45, 45, 50)
     pill.Text = ""
     pill.AutoButtonColor = false
-    pill.ZIndex = 7
+    pill.ZIndex = 9
     pill.Parent = mainRow
     addCorner(pill, 11)
     addStroke(pill, Color3.fromRGB(240, 240, 240), 1, 0.25)
@@ -2137,7 +2139,7 @@ local function createAutoShootSubMenu(parent, order)
     knob.Position = state and UDim2.new(1, -19, 0.5, -8) or UDim2.new(0, 3, 0.5, -8)
     knob.BackgroundColor3 = state and Color3.fromRGB(15, 15, 17) or Color3.fromRGB(235, 235, 235)
     knob.BorderSizePixel = 0
-    knob.ZIndex = 8
+    knob.ZIndex = 10
     knob.Parent = pill
     addCorner(knob, 8)
 
@@ -2148,7 +2150,7 @@ local function createAutoShootSubMenu(parent, order)
     subPanel.BackgroundColor3 = Color3.fromRGB(14, 14, 16)
     subPanel.BackgroundTransparency = 0.42
     subPanel.Visible = false
-    subPanel.ZIndex = 6
+    subPanel.ZIndex = 8
     subPanel.Parent = container
     addCorner(subPanel, 7)
     addStroke(subPanel, Color3.fromRGB(235, 235, 235), 1.1, 0.3)
@@ -2208,7 +2210,7 @@ local function createAnimalSubMenu(parent, order)
     container.AutomaticSize = Enum.AutomaticSize.Y
     container.LayoutOrder = order
     container.BackgroundTransparency = 1
-    container.ZIndex = 6
+    container.ZIndex = 8
     container.Parent = parent
 
     local layout = Instance.new("UIListLayout")
@@ -2223,7 +2225,7 @@ local function createAnimalSubMenu(parent, order)
     triggerBtn.BackgroundTransparency = 0.36
     triggerBtn.Text = ""
     triggerBtn.AutoButtonColor = false
-    triggerBtn.ZIndex = 6
+    triggerBtn.ZIndex = 8
     triggerBtn.Parent = container
     addCorner(triggerBtn, 7)
     addStroke(triggerBtn, Color3.fromRGB(230, 230, 235), 1.1, 0.35)
@@ -2237,7 +2239,7 @@ local function createAnimalSubMenu(parent, order)
     titleLbl.TextXAlignment = Enum.TextXAlignment.Left
     titleLbl.Font = Enum.Font.GothamSemibold
     titleLbl.TextSize = 12
-    titleLbl.ZIndex = 7
+    titleLbl.ZIndex = 9
     titleLbl.Parent = triggerBtn
 
     local statusLbl = Instance.new("TextLabel")
@@ -2250,7 +2252,7 @@ local function createAnimalSubMenu(parent, order)
     statusLbl.Font = Enum.Font.Gotham
     statusLbl.TextSize = 10
     statusLbl.TextTruncate = Enum.TextTruncate.AtEnd
-    statusLbl.ZIndex = 7
+    statusLbl.ZIndex = 9
     statusLbl.Parent = triggerBtn
 
     local arrowLbl = Instance.new("TextLabel")
@@ -2261,7 +2263,7 @@ local function createAnimalSubMenu(parent, order)
     arrowLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
     arrowLbl.Font = Enum.Font.GothamBold
     arrowLbl.TextSize = 14
-    arrowLbl.ZIndex = 7
+    arrowLbl.ZIndex = 9
     arrowLbl.Parent = triggerBtn
 
     local subPanel = Instance.new("Frame")
@@ -2271,7 +2273,7 @@ local function createAnimalSubMenu(parent, order)
     subPanel.BackgroundColor3 = Color3.fromRGB(14, 14, 16)
     subPanel.BackgroundTransparency = 0.42
     subPanel.Visible = false
-    subPanel.ZIndex = 6
+    subPanel.ZIndex = 8
     subPanel.Parent = container
     addCorner(subPanel, 7)
     addStroke(subPanel, Color3.fromRGB(235, 235, 235), 1.1, 0.3)
@@ -2306,7 +2308,7 @@ local function createAnimalSubMenu(parent, order)
         itemBtn.BackgroundTransparency = 0.32
         itemBtn.Text = ""
         itemBtn.AutoButtonColor = false
-        itemBtn.ZIndex = 7
+        itemBtn.ZIndex = 9
         itemBtn.Parent = subPanel
         addCorner(itemBtn, 6)
         addStroke(itemBtn, Color3.fromRGB(210, 210, 215), 0.9, 0.55)
@@ -2316,7 +2318,7 @@ local function createAnimalSubMenu(parent, order)
         colorDot.Position = UDim2.new(0, 10, 0.5, -5)
         colorDot.BackgroundColor3 = animalInfo.Color
         colorDot.BorderSizePixel = 0
-        colorDot.ZIndex = 8
+        colorDot.ZIndex = 10
         colorDot.Parent = itemBtn
         addCorner(colorDot, 5)
 
@@ -2329,14 +2331,14 @@ local function createAnimalSubMenu(parent, order)
         nameLbl.TextXAlignment = Enum.TextXAlignment.Left
         nameLbl.Font = Enum.Font.GothamMedium
         nameLbl.TextSize = 12
-        nameLbl.ZIndex = 8
+        nameLbl.ZIndex = 10
         nameLbl.Parent = itemBtn
 
         local checkBox = Instance.new("Frame")
         checkBox.Size = UDim2.fromOffset(18, 18)
         checkBox.Position = UDim2.new(1, -26, 0.5, -9)
         checkBox.BackgroundColor3 = Color3.fromRGB(30, 30, 34)
-        checkBox.ZIndex = 8
+        checkBox.ZIndex = 10
         checkBox.Parent = itemBtn
         addCorner(checkBox, 4)
         addStroke(checkBox, Color3.fromRGB(245, 245, 245), 1.1, 0.25)
@@ -2349,7 +2351,7 @@ local function createAnimalSubMenu(parent, order)
         checkMark.Font = Enum.Font.GothamBold
         checkMark.TextSize = 11
         checkMark.Visible = false
-        checkMark.ZIndex = 9
+        checkMark.ZIndex = 10
         checkMark.Parent = checkBox
 
         itemBtn.MouseButton1Click:Connect(function()
