@@ -139,7 +139,9 @@ local Settings = {
     ShowDistance = true,
     NoSanityDrain = false,
     NoFog = false,
-    Fullbright = false
+    Fullbright = false,
+    ShowAnimeBg = true,
+    BgTintAlpha = 0.58
 }
 
 local ActiveESP = {
@@ -899,7 +901,7 @@ local function ScanWorld()
 end
 
 -- ==========================================
--- 5. MOBILE AUTO SHOOT (GHOST/ZOMBIE & SELECTED ESP ANIMALS + OPTIONAL FOV + RANGE)
+-- 5. AUTO GATHER & AUTO SHOOT
 -- ==========================================
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "SnowHubWhiteBorderGui"
@@ -1109,14 +1111,32 @@ local function GetEquippedGun()
     return IsGunTool(tool) and tool or nil
 end
 
-local LockedGhostModel = nil
-local LockedGhostUntil = 0
-local LockedAnimalModel = nil
-local LockedAnimalUntil = 0
+local LockedTargetModel = nil
+local LockedTargetUntil = 0
+
+local function IsAnimalESPActive(model)
+    if not model or not model.Parent then return false end
+    local matchedKey = MatchAnimalKey(model.Name:lower())
+    if not matchedKey or SelectedAnimals[matchedKey] ~= true then
+        return false
+    end
+    local bucket = ActiveESP.Animals[matchedKey]
+    return bucket ~= nil and bucket[model] ~= nil and IsValidSelectedAnimalModel(model, matchedKey)
+end
+
+local function IsAllowedShootTarget(model)
+    if not model or not model.Parent then return false end
+    if Settings.AutoShootGhostZombie and IsValidGhostOnlyModel(model) then
+        return true
+    end
+    if Settings.AutoShootAnimal and IsAnimalESPActive(model) then
+        return true
+    end
+    return false
+end
 
 local function EvaluateTargetCandidate(targetModel, cam, originPos, screenCenter, guiInset, radiusLimit, maxRange, requireFOV)
-    local hum = targetModel and targetModel:FindFirstChildOfClass("Humanoid")
-    if not targetModel or not targetModel.Parent or (hum and hum.Health <= 0) then
+    if not IsAllowedShootTarget(targetModel) then
         return nil, nil
     end
 
@@ -1150,64 +1170,20 @@ local function EvaluateTargetCandidate(targetModel, cam, originPos, screenCenter
     return aimPart, score
 end
 
-local function FindGhostOrZombieTarget()
-    if not Settings.AutoShootGhostZombie then
-        LockedGhostModel = nil
-        return nil, nil
-    end
-
+local function LockCameraOntoTarget(aimPart)
+    if not aimPart or not aimPart.Parent then return end
     local cam = Workspace.CurrentCamera
-    if not cam then return nil, nil end
+    if not cam then return end
 
-    local char = LocalPlayer.Character
-    local root = char and char:FindFirstChild("HumanoidRootPart")
-    local originPos = root and root.Position or cam.CFrame.Position
-
-    local viewportSize = cam.ViewportSize
-    local screenCenter = Vector2.new(viewportSize.X * 0.5, viewportSize.Y * 0.5)
-    local guiInset = GuiService:GetGuiInset()
-    local requireFOV = Settings.ShowFOV
-    local radiusLimit = Settings.FOVRadius
-    local maxRange = Settings.ShootRange
-    local now = tick()
-
-    if LockedGhostModel and now < LockedGhostUntil and IsValidGhostOnlyModel(LockedGhostModel) then
-        local stickyPart = EvaluateTargetCandidate(LockedGhostModel, cam, originPos, screenCenter, guiInset, radiusLimit * 1.2, maxRange, requireFOV)
-        if stickyPart then
-            return LockedGhostModel, stickyPart
-        else
-            LockedGhostModel = nil
-        end
-    end
-
-    local bestTarget = nil
-    local bestAimPart = nil
-    local bestScore = math.huge
-
-    for ghostModel in pairs(TrackedGhostsOnly) do
-        if not ghostModel or not ghostModel.Parent or not IsValidGhostOnlyModel(ghostModel) then
-            TrackedGhostsOnly[ghostModel] = nil
-        else
-            local aimPart, score = EvaluateTargetCandidate(ghostModel, cam, originPos, screenCenter, guiInset, radiusLimit, maxRange, requireFOV)
-            if aimPart and score and score <= bestScore then
-                bestScore = score
-                bestTarget = ghostModel
-                bestAimPart = aimPart
-            end
-        end
-    end
-
-    if bestTarget and bestAimPart then
-        LockedGhostModel = bestTarget
-        LockedGhostUntil = now + 0.65
-    end
-
-    return bestTarget, bestAimPart
+    pcall(function()
+        local currentPos = cam.CFrame.Position
+        cam.CFrame = CFrame.lookAt(currentPos, aimPart.Position)
+    end)
 end
 
-local function FindSelectedESPAnimalTarget()
-    if not Settings.AutoShootAnimal or not HasAnyAnimalSelected() then
-        LockedAnimalModel = nil
+local function FindBestLockedTarget()
+    if not Settings.AutoShoot or (not Settings.AutoShootGhostZombie and not Settings.AutoShootAnimal) then
+        LockedTargetModel = nil
         return nil, nil
     end
 
@@ -1226,44 +1202,54 @@ local function FindSelectedESPAnimalTarget()
     local maxRange = Settings.ShootRange
     local now = tick()
 
-    if LockedAnimalModel and now < LockedAnimalUntil then
-        local lockedKey = MatchAnimalKey(LockedAnimalModel.Name:lower())
-        if lockedKey and IsValidSelectedAnimalModel(LockedAnimalModel, lockedKey) then
-            local stickyPart = EvaluateTargetCandidate(LockedAnimalModel, cam, originPos, screenCenter, guiInset, radiusLimit * 1.2, maxRange, requireFOV)
-            if stickyPart then
-                return LockedAnimalModel, stickyPart
-            end
+    if LockedTargetModel and now < LockedTargetUntil and IsAllowedShootTarget(LockedTargetModel) then
+        local stickyPart = EvaluateTargetCandidate(LockedTargetModel, cam, originPos, screenCenter, guiInset, radiusLimit, maxRange, requireFOV)
+        if stickyPart then
+            return LockedTargetModel, stickyPart
+        else
+            LockedTargetModel = nil
         end
-        LockedAnimalModel = nil
     end
 
-    local bestAnimal = nil
+    local bestModel = nil
     local bestAimPart = nil
     local bestScore = math.huge
 
-    for animalKey, isEnabled in pairs(SelectedAnimals) do
-        if isEnabled and TrackedAnimalsByKey[animalKey] then
-            for animalModel in pairs(TrackedAnimalsByKey[animalKey]) do
-                if not IsValidSelectedAnimalModel(animalModel, animalKey) then
-                    TrackedAnimalsByKey[animalKey][animalModel] = nil
-                else
-                    local aimPart, score = EvaluateTargetCandidate(animalModel, cam, originPos, screenCenter, guiInset, radiusLimit, maxRange, requireFOV)
-                    if aimPart and score and score <= bestScore then
-                        bestScore = score
-                        bestAnimal = animalModel
-                        bestAimPart = aimPart
-                    end
+    local function considerPool(pool, validator)
+        for targetModel in pairs(pool) do
+            if not targetModel or not targetModel.Parent or (validator and not validator(targetModel)) then
+                pool[targetModel] = nil
+            else
+                local aimPart, score = EvaluateTargetCandidate(targetModel, cam, originPos, screenCenter, guiInset, radiusLimit, maxRange, requireFOV)
+                if aimPart and score and score < bestScore then
+                    bestScore = score
+                    bestModel = targetModel
+                    bestAimPart = aimPart
                 end
             end
         end
     end
 
-    if bestAnimal and bestAimPart then
-        LockedAnimalModel = bestAnimal
-        LockedAnimalUntil = now + 0.65
+    if Settings.AutoShootGhostZombie then
+        considerPool(TrackedGhostsOnly, IsValidGhostOnlyModel)
     end
 
-    return bestAnimal, bestAimPart
+    if Settings.AutoShootAnimal and HasAnyAnimalSelected() then
+        for animalKey, isEnabled in pairs(SelectedAnimals) do
+            if isEnabled and TrackedAnimalsByKey[animalKey] then
+                considerPool(TrackedAnimalsByKey[animalKey], function(m)
+                    return IsAnimalESPActive(m)
+                end)
+            end
+        end
+    end
+
+    if bestModel and bestAimPart then
+        LockedTargetModel = bestModel
+        LockedTargetUntil = now + 0.55
+    end
+
+    return bestModel, bestAimPart
 end
 
 local LastShootTick = 0
@@ -1271,6 +1257,8 @@ local function FireAtTarget(aimPart)
     if not aimPart then return end
     local gun = GetEquippedGun()
     if not gun then return end
+
+    LockCameraOntoTarget(aimPart)
 
     local now = tick()
     if now - LastShootTick < 0.16 then return end
@@ -1316,23 +1304,9 @@ RunService.RenderStepped:Connect(function()
     if Settings.NoSanityDrain then ApplyNoSanityDrain() end
     if Settings.AutoChopTree or Settings.AutoMineRock then RunAutoGather() end
 
-    if Settings.AutoShoot and GetEquippedGun() ~= nil then
-        local targetAimPart = nil
-
-        if Settings.AutoShootGhostZombie then
-            local _, ghostPart = FindGhostOrZombieTarget()
-            if ghostPart then
-                targetAimPart = ghostPart
-            end
-        end
-
-        if not targetAimPart and Settings.AutoShootAnimal then
-            local _, animalPart = FindSelectedESPAnimalTarget()
-            if animalPart then
-                targetAimPart = animalPart
-            end
-        end
-
+    local equippedGun = GetEquippedGun()
+    if Settings.AutoShoot and equippedGun ~= nil then
+        local _, targetAimPart = FindBestLockedTarget()
         if targetAimPart then
             FireAtTarget(targetAimPart)
         end
@@ -1349,7 +1323,7 @@ task.spawn(function()
 end)
 
 -- ==========================================
--- 6. CUSTOM WHITE-BORDERED GUI (SNOW HUB • MOBILE EDITION)
+-- 6. CUSTOM WHITE-BORDERED GUI (SNOW HUB • MOBILE)
 -- ==========================================
 local function addCorner(parent, radius)
     local c = Instance.new("UICorner")
@@ -1370,7 +1344,7 @@ end
 
 local MainFrame = Instance.new("Frame")
 MainFrame.Name = "MainFrame"
-MainFrame.Size = UDim2.fromOffset(620, 415)
+MainFrame.Size = UDim2.fromOffset(600, 395)
 MainFrame.AnchorPoint = Vector2.new(0.5, 0.5)
 MainFrame.Position = UDim2.fromScale(0.5, 0.5)
 MainFrame.BackgroundColor3 = Color3.fromRGB(12, 12, 13)
@@ -1383,17 +1357,18 @@ MainFrame.Parent = ScreenGui
 addCorner(MainFrame, 12)
 addStroke(MainFrame, Color3.fromRGB(245, 245, 245), 1.8, 0.05)
 
--- พื้นหลังอนิเมะด้านในหน้าต่างเมนู (Asset ID: 93412740408295)
 local BgImage = Instance.new("ImageLabel")
 BgImage.Name = "SnowAnimeBg"
 BgImage.Size = UDim2.fromScale(1, 1)
 BgImage.Position = UDim2.fromScale(0, 0)
-BgImage.BackgroundColor3 = Color3.fromRGB(14, 14, 16)
+BgImage.BackgroundColor3 = Color3.fromRGB(16, 16, 20)
 BgImage.BackgroundTransparency = 0
 BgImage.BorderSizePixel = 0
 BgImage.ScaleType = Enum.ScaleType.Crop
 BgImage.ImageTransparency = 0
+BgImage.ImageColor3 = Color3.fromRGB(255, 255, 255)
 BgImage.Image = "rbxassetid://93412740408295"
+BgImage.Visible = Settings.ShowAnimeBg
 BgImage.ZIndex = 3
 BgImage.Parent = MainFrame
 addCorner(BgImage, 12)
@@ -1402,8 +1377,8 @@ local BgTint = Instance.new("Frame")
 BgTint.Name = "SnowAnimeTint"
 BgTint.Size = UDim2.fromScale(1, 1)
 BgTint.Position = UDim2.fromScale(0, 0)
-BgTint.BackgroundColor3 = Color3.fromRGB(10, 10, 12)
-BgTint.BackgroundTransparency = 0.35
+BgTint.BackgroundColor3 = Color3.fromRGB(10, 10, 14)
+BgTint.BackgroundTransparency = Settings.BgTintAlpha
 BgTint.BorderSizePixel = 0
 BgTint.ZIndex = 4
 BgTint.Parent = MainFrame
@@ -1414,10 +1389,10 @@ UIScaleObj.Parent = MainFrame
 
 local function RefreshResponsiveScale()
     local cam = Workspace.CurrentCamera
-    local vp = cam and cam.ViewportSize or Vector2.new(854, 480)
-    local scaleX = (vp.X - 24) / 620
-    local scaleY = (vp.Y - 24) / 415
-    local targetScale = math.clamp(math.min(scaleX, scaleY, 1), 0.52, 1)
+    local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
+    local scaleX = (vp.X - 20) / 600
+    local scaleY = (vp.Y - 20) / 395
+    local targetScale = math.clamp(math.min(scaleX, scaleY, 1), 0.48, 1)
     UIScaleObj.Scale = targetScale
 end
 
@@ -1429,7 +1404,7 @@ do
     end
 end
 
-local SidebarWidth = 175
+local SidebarWidth = 172
 local Sidebar = Instance.new("Frame")
 Sidebar.Name = "Sidebar"
 Sidebar.Size = UDim2.new(0, SidebarWidth, 1, 0)
@@ -1451,7 +1426,7 @@ VerticalDivider.ZIndex = 6
 VerticalDivider.Parent = MainFrame
 
 local BrandFrame = Instance.new("Frame")
-BrandFrame.Size = UDim2.new(1, -16, 0, 44)
+BrandFrame.Size = UDim2.new(1, -16, 0, 42)
 BrandFrame.Position = UDim2.new(0, 8, 0, 8)
 BrandFrame.BackgroundTransparency = 1
 BrandFrame.Active = true
@@ -1492,7 +1467,7 @@ BrandTitle.Parent = BrandFrame
 
 local SearchBoxFrame = Instance.new("Frame")
 SearchBoxFrame.Size = UDim2.new(1, -20, 0, 30)
-SearchBoxFrame.Position = UDim2.new(0, 10, 0, 56)
+SearchBoxFrame.Position = UDim2.new(0, 10, 0, 54)
 SearchBoxFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 22)
 SearchBoxFrame.BackgroundTransparency = 0.35
 SearchBoxFrame.ZIndex = 6
@@ -1515,10 +1490,14 @@ SearchInput.ClearTextOnFocus = false
 SearchInput.ZIndex = 7
 SearchInput.Parent = SearchBoxFrame
 
-local NavContainer = Instance.new("Frame")
-NavContainer.Size = UDim2.new(1, -16, 1, -154)
-NavContainer.Position = UDim2.new(0, 8, 0, 96)
+local NavContainer = Instance.new("ScrollingFrame")
+NavContainer.Size = UDim2.new(1, -16, 1, -152)
+NavContainer.Position = UDim2.new(0, 8, 0, 92)
 NavContainer.BackgroundTransparency = 1
+NavContainer.ScrollBarThickness = 2
+NavContainer.ScrollBarImageColor3 = Color3.fromRGB(220, 220, 225)
+NavContainer.CanvasSize = UDim2.new(0, 0, 0, 0)
+NavContainer.AutomaticCanvasSize = Enum.AutomaticSize.Y
 NavContainer.ZIndex = 6
 NavContainer.Parent = Sidebar
 
@@ -1564,7 +1543,7 @@ local ProfileSub = Instance.new("TextLabel")
 ProfileSub.Size = UDim2.new(1, -48, 0, 16)
 ProfileSub.Position = UDim2.new(0, 46, 0, 24)
 ProfileSub.BackgroundTransparency = 1
-ProfileSub.Text = "SNOW HUB • Mobile"
+ProfileSub.Text = "SNOW HUB • MOBILE"
 ProfileSub.TextColor3 = Color3.fromRGB(170, 170, 175)
 ProfileSub.TextXAlignment = Enum.TextXAlignment.Left
 ProfileSub.Font = Enum.Font.Gotham
@@ -1638,10 +1617,11 @@ CloseBtn.Parent = TopBar
 addCorner(CloseBtn, 6)
 addStroke(CloseBtn, Color3.fromRGB(220, 220, 220), 1, 0.35)
 
+local DefaultReopenPos = UDim2.new(0, 18, 0.5, -20)
 local ReopenBtn = Instance.new("TextButton")
 ReopenBtn.Name = "ReopenHubButton"
 ReopenBtn.Size = UDim2.fromOffset(132, 40)
-ReopenBtn.Position = UDim2.new(0, 18, 0.5, -20)
+ReopenBtn.Position = DefaultReopenPos
 ReopenBtn.BackgroundColor3 = Color3.fromRGB(15, 15, 17)
 ReopenBtn.Text = "❄  SNOW HUB"
 ReopenBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -2065,6 +2045,62 @@ local function createSlider(parent, title, minVal, maxVal, defaultVal, suffix, o
     return row
 end
 
+local function createActionButton(parent, title, desc, btnText, order, onClick)
+    local row = Instance.new("Frame")
+    row.Size = UDim2.new(1, 0, 0, 44)
+    row.LayoutOrder = order
+    row.BackgroundColor3 = Color3.fromRGB(23, 23, 26)
+    row.BackgroundTransparency = 0.36
+    row.ZIndex = 8
+    row.Parent = parent
+    addCorner(row, 7)
+    addStroke(row, Color3.fromRGB(215, 215, 220), 0.9, 0.55)
+
+    local tLabel = Instance.new("TextLabel")
+    tLabel.Size = UDim2.new(1, -116, 0, 18)
+    tLabel.Position = UDim2.new(0, 10, 0, 4)
+    tLabel.BackgroundTransparency = 1
+    tLabel.Text = title
+    tLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+    tLabel.TextXAlignment = Enum.TextXAlignment.Left
+    tLabel.Font = Enum.Font.GothamSemibold
+    tLabel.TextSize = 12
+    tLabel.ZIndex = 9
+    tLabel.Parent = row
+
+    local dLabel = Instance.new("TextLabel")
+    dLabel.Size = UDim2.new(1, -116, 0, 16)
+    dLabel.Position = UDim2.new(0, 10, 0, 23)
+    dLabel.BackgroundTransparency = 1
+    dLabel.Text = desc
+    dLabel.TextColor3 = Color3.fromRGB(175, 175, 180)
+    dLabel.TextXAlignment = Enum.TextXAlignment.Left
+    dLabel.Font = Enum.Font.Gotham
+    dLabel.TextSize = 10
+    dLabel.ZIndex = 9
+    dLabel.Parent = row
+
+    local actBtn = Instance.new("TextButton")
+    actBtn.Size = UDim2.fromOffset(96, 26)
+    actBtn.Position = UDim2.new(1, -106, 0.5, -13)
+    actBtn.BackgroundColor3 = Color3.fromRGB(34, 34, 38)
+    actBtn.Text = btnText
+    actBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    actBtn.Font = Enum.Font.GothamBold
+    actBtn.TextSize = 11
+    actBtn.AutoButtonColor = false
+    actBtn.ZIndex = 9
+    actBtn.Parent = row
+    addCorner(actBtn, 6)
+    addStroke(actBtn, Color3.fromRGB(235, 235, 240), 1, 0.3)
+
+    actBtn.MouseButton1Click:Connect(function()
+        if onClick then onClick(actBtn) end
+    end)
+
+    return row, actBtn
+end
+
 local function createAutoShootSubMenu(parent, order)
     local container = Instance.new("Frame")
     container.Size = UDim2.new(1, 0, 0, 0)
@@ -2105,7 +2141,7 @@ local function createAutoShootSubMenu(parent, order)
     dLabel.Size = UDim2.new(1, -110, 0, 16)
     dLabel.Position = UDim2.new(0, 10, 0, 23)
     dLabel.BackgroundTransparency = 1
-    dLabel.Text = "ยิงตามระยะที่ตั้งไว้ (เปิด FOV จะกรองเฉพาะในวง FOV)"
+    dLabel.Text = "ล็อกเป้าและยิงตามระยะ (เปิด FOV จะยิงเฉพาะในวง)"
     dLabel.TextColor3 = Color3.fromRGB(175, 175, 180)
     dLabel.TextXAlignment = Enum.TextXAlignment.Left
     dLabel.Font = Enum.Font.Gotham
@@ -2173,27 +2209,25 @@ local function createAutoShootSubMenu(parent, order)
     subList.SortOrder = Enum.SortOrder.LayoutOrder
     subList.Parent = subPanel
 
-    createToggle(subPanel, "ยิงวิญญาณ / ซอมบี้", "จับเฉพาะวิญญาณและซอมบี้ในระยะที่ตั้งไว้", Settings.AutoShootGhostZombie, 1, function(val)
+    createToggle(subPanel, "ยิงวิญญาณ / ซอมบี้", "ล็อกและยิงเฉพาะวิญญาณและซอมบี้ในระยะที่ตั้งไว้", Settings.AutoShootGhostZombie, 1, function(val)
         Settings.AutoShootGhostZombie = val
-        LockedGhostModel = nil
-        LockedGhostUntil = 0
+        LockedTargetModel = nil
+        LockedTargetUntil = 0
         if val then ScanWorld() end
     end)
 
-    createToggle(subPanel, "ยิงสัตว์ที่เปิด ESP ไว้", "จับเฉพาะชนิดสัตว์ที่ติ๊กเปิด ESP ในระยะที่ตั้งไว้", Settings.AutoShootAnimal, 2, function(val)
+    createToggle(subPanel, "ยิงสัตว์ที่เปิด ESP ไว้", "ล็อกและยิงเฉพาะสัตว์ที่เปิด ESP อยู่ในระยะที่ตั้งไว้", Settings.AutoShootAnimal, 2, function(val)
         Settings.AutoShootAnimal = val
-        LockedAnimalModel = nil
-        LockedAnimalUntil = 0
+        LockedTargetModel = nil
+        LockedTargetUntil = 0
         if val then ScanWorld() end
     end)
 
     local function setMainState(newVal)
         state = newVal
         Settings.AutoShoot = state
-        LockedGhostModel = nil
-        LockedGhostUntil = 0
-        LockedAnimalModel = nil
-        LockedAnimalUntil = 0
+        LockedTargetModel = nil
+        LockedTargetUntil = 0
         pill.BackgroundColor3 = state and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(45, 45, 50)
         knob.Position = state and UDim2.new(1, -19, 0.5, -8) or UDim2.new(0, 3, 0.5, -8)
         knob.BackgroundColor3 = state and Color3.fromRGB(15, 15, 17) or Color3.fromRGB(235, 235, 235)
@@ -2392,6 +2426,7 @@ end
 local GeneralPage = createTab("ทั่วไป", "⚙", 1)
 local ESPPage = createTab("ESP", "👁", 2)
 local PlayerPage = createTab("ผู้เล่น", "🧑", 3)
+local SettingsPage = createTab("ตั้งค่า", "🛠", 4)
 
 local CombatCard = createCard(GeneralPage, "ตัดไม้ ขุดหิน และยิงออโต้", 1)
 
@@ -2415,12 +2450,12 @@ end)
 
 local FOVCard = createCard(GeneralPage, "ตั้งค่าวง FOV (FOV Settings)", 2)
 
-createToggle(FOVCard, "แสดงวง FOV (Show FOV)", "เปิดเพื่อกรองเฉพาะเป้าในวง FOV / ปิดเพื่อยิงตามระยะอย่างเดียว", false, 1, function(state)
+createToggle(FOVCard, "แสดงวง FOV (Show FOV)", "เปิดเพื่อยิงเฉพาะในวง FOV / ปิดเพื่อยิงตามระยะที่ตั้งไว้", false, 1, function(state)
     Settings.ShowFOV = state
     UpdateFOVCircleVisual()
 end)
 
-createSlider(FOVCard, "ความกว้างวง FOV (FOV Radius)", 40, 450, Settings.FOVRadius, " px", 2, function(val)
+createSlider(FOVCard, "ความกว้างวง FOV (FOV Radius)", 20, 450, Settings.FOVRadius, " px", 2, function(val)
     Settings.FOVRadius = val
     UpdateFOVCircleVisual()
 end)
@@ -2434,7 +2469,7 @@ createToggle(LocationCard, "ESP สมบัติ (Treasure)", "มองเห
     if state then ScanWorld() else ClearBucketESP("Treasure") end
 end)
 
-createToggle(LocationCard, "ESP วิญญาณ (Ghost)", "จับตัววิญญาณ/ซอมบี้จริง กรอบสีแดง (ไม่จับจุดแดงตามพุ่ม)", false, 2, function(state)
+createToggle(LocationCard, "ESP วิญญาณ / ซอมบี้", "จับตัววิญญาณและซอมบี้จริง กรอบสีแดง (ไม่จับจุดแดงตามพุ่ม)", false, 2, function(state)
     Settings.ESP_Ghost = state
     if state then ScanWorld() else ClearBucketESP("Ghost") end
 end)
@@ -2463,6 +2498,34 @@ end)
 createToggle(VisualCard, "Fullbright (กลางคืนสว่าง)", "เพิ่มความสว่างให้ชัดเหมือนตอนเช้า คมชัดและไม่กระพริบ", false, 3, function(state)
     Settings.Fullbright = state
     if state then ApplyNightFullbright() else RestoreFullbright() end
+end)
+
+local HubConfigCard = createCard(SettingsPage, "ตั้งค่าหน้าต่างและมือถือ (Hub & Mobile)", 1)
+
+createToggle(HubConfigCard, "พื้นหลังอนิเมะ (Anime BG)", "เปิด/ปิดรูปพื้นหลังอนิเมะในหน้าต่าง SNOW HUB", Settings.ShowAnimeBg, 1, function(state)
+    Settings.ShowAnimeBg = state
+    BgImage.Visible = state
+end)
+
+createSlider(HubConfigCard, "ความมืดทับพื้นหลัง (Tint %)", 0, 90, math.floor(Settings.BgTintAlpha * 100 + 0.5), "%", 2, function(val)
+    Settings.BgTintAlpha = val / 100
+    BgTint.BackgroundTransparency = Settings.BgTintAlpha
+end)
+
+createActionButton(HubConfigCard, "รีเซ็ตตำแหน่งหน้าต่าง", "คืนค่าตำแหน่งหน้าต่างหลักและปุ่ม SNOW HUB กลับกึ่งกลาง/มุมเดิม", "รีเซ็ต", 3, function()
+    MainFrame.Position = UDim2.fromScale(0.5, 0.5)
+    ReopenBtn.Position = DefaultReopenPos
+    RefreshResponsiveScale()
+end)
+
+createActionButton(HubConfigCard, "ซ่อมปุ่มควบคุมมือถือ", "บังคับแสดงและเปิดใช้งาน TouchGui / ปุ่มควบคุมหน้าจอ", "ซ่อมปุ่ม", 4, function(btn)
+    KeepMobileTouchControlsHealthy()
+    btn.Text = "เรียบร้อย ✓"
+    task.delay(1.0, function()
+        if btn and btn.Parent then
+            btn.Text = "ซ่อมปุ่ม"
+        end
+    end)
 end)
 
 SearchInput:GetPropertyChangedSignal("Text"):Connect(function()
