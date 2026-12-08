@@ -1,5 +1,5 @@
 --[[
-    SNOW HUB - Mobile Edition (Clean Touch Safe + Auto Shoot Zombie & Ghost + Auto Shoot Selected ESP Animal + Smooth Cached Machete Auto Chop Tree + Smooth Auto Mine Rock + Mobile Auto Reload + Treasure ESP + Stronger No Sanity Drain + No Fog + Fullbright)
+    SNOW HUB - Mobile Edition (Touch Safe + Auto Shoot Selected ESP Animal & Ghost in FOV within Range + Smooth Chop/Mine + ESP + No Sanity Drain + No Fog + Fullbright)
 ]]
 
 if not getgenv().ProtectedGui then
@@ -75,11 +75,6 @@ local GhostKeywords = {
     "วิญญาณ", "วิญญาน", "ผี", "พราย"
 }
 
-local ZombieKeywords = {
-    "zombie", "undead", "walker", "infected", "ghoul", "corpse",
-    "ซอมบี้", "ซอมบี"
-}
-
 local TreasureKeywords = {
     "treasure", "chest", "crate", "loot", "relic", "artifact", "gold",
     "coin", "gem", "diamond", "emerald", "ruby", "cash", "money",
@@ -124,7 +119,6 @@ local GunIncludeKeywords = {
 }
 
 local GhostColor = Color3.fromRGB(255, 65, 65)
-local ZombieColor = Color3.fromRGB(255, 65, 65)
 local TreasureColor = Color3.fromRGB(255, 210, 65)
 
 local SelectedAnimals = {}
@@ -134,7 +128,6 @@ local Settings = {
     GatherRange = 18,
     AutoShoot = false,
     AutoShootAnimal = false,
-    AutoReload = false,
     ShootRange = 120,
     ShowFOV = false,
     FOVRadius = 140,
@@ -155,7 +148,6 @@ local ActiveESP = {
 }
 
 local TrackedGhostsOnly = {}
-local TrackedZombies = {}
 local TrackedAnimalsByKey = {}
 local CachedTrees = {}
 local CachedRocks = {}
@@ -614,13 +606,6 @@ local function IsGhostName(objName)
     return false
 end
 
-local function IsZombieName(objName)
-    for _, kw in ipairs(ZombieKeywords) do
-        if objName:find(kw:lower(), 1, true) then return true end
-    end
-    return false
-end
-
 local function IsTreasureName(objName)
     for _, kw in ipairs(TreasureKeywords) do
         if objName:find(kw:lower(), 1, true) then return true end
@@ -640,12 +625,6 @@ local function IsRockName(objName)
         if objName:find(kw:lower(), 1, true) then return true end
     end
     return false
-end
-
-local function GetGhostOrZombieMeta(objName)
-    if IsZombieName(objName) then return "Zombie", "🧟 ซอมบี้", ZombieColor, ZombieColor end
-    if IsGhostName(objName) then return "Ghost", "👻 วิญญาณ", GhostColor, GhostColor end
-    return nil
 end
 
 local function IsEnvironmentProp(obj)
@@ -692,10 +671,10 @@ local function IsPlayerCharacterObj(obj)
     return false
 end
 
-local function HasAncestorMatchingGhostOrZombie(obj)
+local function HasAncestorMatchingGhost(obj)
     local parent = obj.Parent
     while parent and parent ~= Workspace do
-        if parent:IsA("Model") and GetGhostOrZombieMeta(parent.Name:lower()) ~= nil and not IsPlayerCharacterObj(parent) then
+        if parent:IsA("Model") and IsGhostName(parent.Name:lower()) and not IsPlayerCharacterObj(parent) then
             return true
         end
         parent = parent.Parent
@@ -725,37 +704,19 @@ local function IsValidTreasureObject(obj)
     return IsTreasureName(objName) and hasPart and (obj:IsA("Model") or hasPrompt or obj.Parent == Workspace)
 end
 
-local function IsValidGhostOrZombieModel(obj)
+local function IsValidGhostOnlyModel(obj)
     if not obj or not obj:IsA("Model") then return false end
     local hum = obj:FindFirstChildOfClass("Humanoid")
     if hum and hum.Health <= 0 then return false end
     local objName = obj.Name:lower()
-    local kind = GetGhostOrZombieMeta(objName)
-    return kind ~= nil
+    if MatchAnimalKey(objName) ~= nil then return false end
+    return IsGhostName(objName)
         and not IsRedDotOrEyeProp(obj)
         and not IsPlayerCharacterObj(obj)
-        and not HasAncestorMatchingGhostOrZombie(obj)
+        and not HasAncestorMatchingGhost(obj)
         and not IsEnvironmentProp(obj)
         and HasEntityStructure(obj)
         and (obj:FindFirstChildWhichIsA("BasePart", true) ~= nil)
-end
-
-local function IsValidGhostOnlyModel(obj)
-    if not IsValidGhostOrZombieModel(obj) then return false end
-    local objName = obj.Name:lower()
-    if MatchAnimalKey(objName) ~= nil then return false end
-    return IsGhostName(objName)
-end
-
-local function IsValidZombieModel(obj)
-    if not IsValidGhostOrZombieModel(obj) then return false end
-    local objName = obj.Name:lower()
-    if MatchAnimalKey(objName) ~= nil then return false end
-    return IsZombieName(objName)
-end
-
-local function IsValidGhostOrZombieTarget(obj)
-    return IsValidZombieModel(obj) or IsValidGhostOnlyModel(obj)
 end
 
 local function IsValidSelectedAnimalModel(model, animalKey)
@@ -901,12 +862,10 @@ local function IndexSingleObject(obj)
             end
         end
 
-        if IsValidGhostOrZombieModel(obj) then
-            if IsValidGhostOnlyModel(obj) then TrackedGhostsOnly[obj] = true end
-            if IsValidZombieModel(obj) then TrackedZombies[obj] = true end
+        if IsValidGhostOnlyModel(obj) then
+            TrackedGhostsOnly[obj] = true
             if Settings.ESP_Ghost then
-                local _, tag, fillCol, outlineCol = GetGhostOrZombieMeta(objName)
-                CreateESP(obj, "Ghost", "Ghost", tag or "👻 วิญญาณ", fillCol or GhostColor, outlineCol or GhostColor)
+                CreateESP(obj, "Ghost", "Ghost", "👻 วิญญาณ", GhostColor, GhostColor)
             end
         end
     end
@@ -926,9 +885,9 @@ end
 
 local function ScanWorld()
     local anyAnimal = HasAnyAnimalSelected()
-    local needGhostsOrZombies = Settings.ESP_Ghost or Settings.AutoShoot
+    local needGhosts = Settings.ESP_Ghost or Settings.AutoShoot
     local needSelectedAnimals = anyAnimal and (Settings.AutoShootAnimal or true)
-    if not needSelectedAnimals and not Settings.ESP_SpawnHouse and not needGhostsOrZombies and not Settings.ESP_Treasure then return end
+    if not needSelectedAnimals and not Settings.ESP_SpawnHouse and not needGhosts and not Settings.ESP_Treasure then return end
 
     pcall(function()
         for _, obj in ipairs(Workspace:GetDescendants()) do
@@ -938,7 +897,7 @@ local function ScanWorld()
 end
 
 -- ==========================================
--- 5. CLEAN MOBILE AUTO SHOOT & RELOAD (NO CAMERA OVERRIDE)
+-- 5. MOBILE AUTO SHOOT (SELECTED ESP ANIMALS & GHOSTS IN FOV WITHIN RANGE)
 -- ==========================================
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "SnowHubWhiteBorderGui"
@@ -1148,193 +1107,8 @@ local function GetEquippedGun()
     return IsGunTool(tool) and tool or nil
 end
 
-local function ParseMagAndReserveFromText(rawText)
-    if type(rawText) ~= "string" then return nil, nil end
-    local magStr, reserveStr = rawText:match("^%s*(%d+)%s*/%s*(%d+)%s*$")
-    if not magStr then
-        magStr, reserveStr = rawText:match("(%d+)%s*/%s*(%d+)")
-    end
-    if magStr and reserveStr then
-        return tonumber(magStr), tonumber(reserveStr)
-    end
-    local lower = rawText:lower()
-    if lower:find("empty", 1, true) or lower:find("no ammo", 1, true) or lower:find("out of ammo", 1, true) or lower:find("กระสุนหมด", 1, true) then
-        return 0, nil
-    end
-    return nil, nil
-end
-
-local function GetAmmoState(gun)
-    if not gun then return nil, nil end
-
-    local ammoKeys = {"ammo", "clip", "mag", "magazine", "bullets", "currentammo", "loadedammo", "กระสุน"}
-    local reserveKeys = {"reserve", "totalammo", "maxammo", "ammoleft", "spare"}
-
-    local magVal = nil
-    local reserveVal = nil
-
-    for attrName, attrVal in pairs(gun:GetAttributes()) do
-        local lower = attrName:lower()
-        if typeof(attrVal) == "number" then
-            for _, rKey in ipairs(reserveKeys) do
-                if lower:find(rKey, 1, true) then reserveVal = attrVal end
-            end
-            for _, aKey in ipairs(ammoKeys) do
-                if lower:find(aKey, 1, true) and not lower:find("max", 1, true) and not lower:find("reserve", 1, true) then
-                    magVal = attrVal
-                end
-            end
-        elseif typeof(attrVal) == "string" then
-            local m, r = ParseMagAndReserveFromText(attrVal)
-            if m ~= nil then
-                magVal = m
-                reserveVal = r
-            end
-        end
-    end
-
-    for _, desc in ipairs(gun:GetDescendants()) do
-        local lower = desc.Name:lower()
-        if desc:IsA("IntValue") or desc:IsA("NumberValue") then
-            for _, rKey in ipairs(reserveKeys) do
-                if lower:find(rKey, 1, true) then reserveVal = desc.Value end
-            end
-            for _, aKey in ipairs(ammoKeys) do
-                if lower:find(aKey, 1, true) and not lower:find("max", 1, true) and not lower:find("reserve", 1, true) then
-                    magVal = desc.Value
-                end
-            end
-        elseif desc:IsA("StringValue") then
-            local m, r = ParseMagAndReserveFromText(desc.Value)
-            if m ~= nil then
-                magVal = m
-                reserveVal = r
-            end
-        end
-    end
-
-    local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
-    if playerGui then
-        for _, guiObj in ipairs(playerGui:GetDescendants()) do
-            if (guiObj:IsA("TextLabel") or guiObj:IsA("TextButton"))
-                and guiObj.Visible
-                and not IsCustomHubGui(guiObj)
-                and not guiObj:FindFirstAncestor("TouchGui")
-                and not guiObj:FindFirstAncestor("TouchControlGui") then
-                local txt = tostring(guiObj.Text or "")
-                local m, r = ParseMagAndReserveFromText(txt)
-                if m ~= nil and r ~= nil then
-                    local absPos = guiObj.AbsolutePosition
-                    local vp = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
-                    if math.abs((absPos.X + guiObj.AbsoluteSize.X * 0.5) - vp.X * 0.5) <= vp.X * 0.25 and absPos.Y >= vp.Y * 0.55 then
-                        return m, r
-                    elseif magVal == nil then
-                        magVal = m
-                        reserveVal = r
-                    end
-                elseif m == 0 and magVal == nil then
-                    magVal = 0
-                end
-            end
-        end
-    end
-
-    return magVal, reserveVal
-end
-
-local function FindGameReloadButton()
-    local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
-    if not playerGui then return nil end
-
-    for _, obj in ipairs(playerGui:GetDescendants()) do
-        if obj:IsA("GuiButton") and obj.Visible and not IsCustomHubGui(obj) then
-            local n = obj.Name:lower()
-            if n:find("reload", 1, true) then
-                return obj
-            end
-            for _, sub in ipairs(obj:GetDescendants()) do
-                if sub:IsA("TextLabel") or sub:IsA("TextButton") then
-                    local t = tostring(sub.Text or ""):lower()
-                    if t:find("reload", 1, true) or t:find("รีโหลด", 1, true) then
-                        return obj
-                    end
-                end
-            end
-        end
-    end
-    return nil
-end
-
-local function TriggerMobileReload(gun)
-    local fired = false
-    local reloadBtn = FindGameReloadButton()
-    if reloadBtn then
-        pcall(function()
-            if type(getconnections) == "function" then
-                for _, evName in ipairs({"Activated", "MouseButton1Click"}) do
-                    for _, conn in ipairs(getconnections(reloadBtn[evName])) do
-                        if conn.Function then
-                            conn.Function()
-                            fired = true
-                        end
-                    end
-                end
-            end
-        end)
-    end
-
-    if gun then
-        for _, desc in ipairs(gun:GetDescendants()) do
-            if desc:IsA("RemoteEvent") then
-                local rName = desc.Name:lower()
-                if rName:find("reload", 1, true) or rName:find("ammo", 1, true) or rName:find("mag", 1, true) then
-                    pcall(function()
-                        desc:FireServer(gun)
-                        desc:FireServer()
-                    end)
-                    fired = true
-                end
-            end
-        end
-    end
-
-    local char = LocalPlayer.Character
-    if char then
-        for _, desc in ipairs(char:GetDescendants()) do
-            if desc:IsA("RemoteEvent") and desc.Name:lower():find("reload", 1, true) then
-                pcall(function()
-                    desc:FireServer(gun)
-                    desc:FireServer()
-                end)
-                fired = true
-            end
-        end
-    end
-
-    return fired
-end
-
-local LastReloadTick = 0
-
-local function TryAutoReloadWhenEmpty()
-    if not Settings.AutoReload then return false end
-    local gun = GetEquippedGun()
-    if not gun then return false end
-
-    local mag, reserve = GetAmmoState(gun)
-    if mag ~= nil and mag <= 0 and (reserve == nil or reserve > 0) then
-        local now = tick()
-        if now - LastReloadTick >= 1.1 then
-            LastReloadTick = now
-            TriggerMobileReload(gun)
-        end
-        return true
-    end
-    return false
-end
-
-local LockedGhostOrZombieModel = nil
-local LockedGhostOrZombieUntil = 0
+local LockedGhostModel = nil
+local LockedGhostUntil = 0
 local LockedAnimalModel = nil
 local LockedAnimalUntil = 0
 
@@ -1374,7 +1148,7 @@ local function IsPointInsideFOVAndRange(targetModel, cam, originPos, screenCente
     return aimPart, pixelDist
 end
 
-local function FindGhostOrZombieInsideFOVAndRange()
+local function FindGhostInsideFOVAndRange()
     local cam = Workspace.CurrentCamera
     if not cam then return nil, nil end
 
@@ -1389,12 +1163,12 @@ local function FindGhostOrZombieInsideFOVAndRange()
     local maxRange = Settings.ShootRange
     local now = tick()
 
-    if LockedGhostOrZombieModel and now < LockedGhostOrZombieUntil and IsValidGhostOrZombieTarget(LockedGhostOrZombieModel) then
-        local stickyPart = IsPointInsideFOVAndRange(LockedGhostOrZombieModel, cam, originPos, screenCenter, guiInset, maxRadius * 1.2, maxRange)
+    if LockedGhostModel and now < LockedGhostUntil and IsValidGhostOnlyModel(LockedGhostModel) then
+        local stickyPart = IsPointInsideFOVAndRange(LockedGhostModel, cam, originPos, screenCenter, guiInset, maxRadius * 1.2, maxRange)
         if stickyPart then
-            return LockedGhostOrZombieModel, stickyPart
+            return LockedGhostModel, stickyPart
         else
-            LockedGhostOrZombieModel = nil
+            LockedGhostModel = nil
         end
     end
 
@@ -1415,22 +1189,9 @@ local function FindGhostOrZombieInsideFOVAndRange()
         end
     end
 
-    for zombieModel in pairs(TrackedZombies) do
-        if not zombieModel or not zombieModel.Parent or not IsValidZombieModel(zombieModel) then
-            TrackedZombies[zombieModel] = nil
-        else
-            local aimPart, pixelDist = IsPointInsideFOVAndRange(zombieModel, cam, originPos, screenCenter, guiInset, maxRadius, maxRange)
-            if aimPart and pixelDist and pixelDist <= closestPixelDist then
-                closestPixelDist = pixelDist
-                bestTarget = zombieModel
-                bestAimPart = aimPart
-            end
-        end
-    end
-
     if bestTarget and bestAimPart then
-        LockedGhostOrZombieModel = bestTarget
-        LockedGhostOrZombieUntil = now + 0.65
+        LockedGhostModel = bestTarget
+        LockedGhostUntil = now + 0.65
     end
 
     return bestTarget, bestAimPart
@@ -1502,15 +1263,6 @@ local function FireAtLockedTargetInFOV(aimPart)
     local gun = GetEquippedGun()
     if not gun then return end
 
-    local mag, reserve = GetAmmoState(gun)
-    if mag ~= nil and mag <= 0 then
-        if Settings.AutoReload and (reserve == nil or reserve > 0) then
-            TryAutoReloadWhenEmpty()
-        end
-        return
-    end
-
-    -- คงโหมดมือถือแบบเดิม: ไม่ฝืนเขียนทับ cam.CFrame เพื่อไม่ให้จอและปุ่มทัชสกรีนบัค
     local now = tick()
     if now - LastShootTick < 0.16 then return end
     LastShootTick = now
@@ -1554,23 +1306,22 @@ RunService.RenderStepped:Connect(function()
 
     if Settings.NoSanityDrain then ApplyNoSanityDrain() end
     if Settings.AutoChopTree or Settings.AutoMineRock then RunAutoGather() end
-    if Settings.AutoReload then TryAutoReloadWhenEmpty() end
 
     if Settings.AutoShoot or Settings.AutoShootAnimal then
         if GetEquippedGun() ~= nil then
             local targetAimPart = nil
 
-            if Settings.AutoShoot then
-                local _, ghostOrZombiePart = FindGhostOrZombieInsideFOVAndRange()
-                if ghostOrZombiePart then
-                    targetAimPart = ghostOrZombiePart
-                end
-            end
-
-            if not targetAimPart and Settings.AutoShootAnimal then
+            if Settings.AutoShootAnimal then
                 local _, animalPart = FindSelectedESPAnimalInsideFOVAndRange()
                 if animalPart then
                     targetAimPart = animalPart
+                end
+            end
+
+            if not targetAimPart and Settings.AutoShoot then
+                local _, ghostPart = FindGhostInsideFOVAndRange()
+                if ghostPart then
+                    targetAimPart = ghostPart
                 end
             end
 
@@ -1880,7 +1631,6 @@ CloseBtn.MouseButton1Click:Connect(function()
     Settings.ESP_SpawnHouse = false
     Settings.AutoShoot = false
     Settings.AutoShootAnimal = false
-    Settings.AutoReload = false
     Settings.ShowFOV = false
     RestoreFog()
     RestoreFullbright()
@@ -2468,26 +2218,21 @@ createToggle(CombatCard, "ขุดหินออโต้ (Auto Mine Rock)", "
     if state then EnsureGatherCache() end
 end)
 
-createToggle(CombatCard, "ยิงปืนออโต้ (Auto Shoot)", "ยิงเฉพาะตอนถือปืน เมื่อซอมบี้/วิญญาณอยู่ในวง FOV", false, 3, function(state)
+createToggle(CombatCard, "ยิงวิญญาณออโต้ (Auto Shoot Ghost)", "ยิงเฉพาะตอนถือปืน เมื่อวิญญาณอยู่ในวง FOV และระยะที่ตั้งไว้", false, 3, function(state)
     Settings.AutoShoot = state
-    LockedGhostOrZombieModel = nil
-    LockedGhostOrZombieUntil = 0
+    LockedGhostModel = nil
+    LockedGhostUntil = 0
     if state then ScanWorld() end
 end)
 
-createToggle(CombatCard, "ยิงสัตว์ออโต้ (Auto Shoot Animal)", "ยิงเฉพาะสัตว์ที่เปิด ESP ไว้และอยู่ในวง FOV เท่านั้น", false, 4, function(state)
+createToggle(CombatCard, "ยิงสัตว์ออโต้ (Auto Shoot Animal)", "ยิงเฉพาะสัตว์ที่เปิด ESP ไว้ อยู่ในวง FOV และระยะที่ตั้งไว้", false, 4, function(state)
     Settings.AutoShootAnimal = state
     LockedAnimalModel = nil
     LockedAnimalUntil = 0
     if state then ScanWorld() end
 end)
 
-createToggle(CombatCard, "รีกระสุนออโต้ (Auto Reload)", "รีโหลดอัตโนมัติเมื่อกระสุนในแม็กหมด (0)", false, 5, function(state)
-    Settings.AutoReload = state
-    LastReloadTick = 0
-end)
-
-createSlider(CombatCard, "ระยะยิงออโต้ (Auto Shoot Range)", 10, 300, Settings.ShootRange, " m", 6, function(val)
+createSlider(CombatCard, "ระยะยิงออโต้ (Auto Shoot Range)", 10, 300, Settings.ShootRange, " m", 5, function(val)
     Settings.ShootRange = val
 end)
 
@@ -2512,7 +2257,7 @@ createToggle(LocationCard, "ESP สมบัติ (Treasure)", "มองเห
     if state then ScanWorld() else ClearBucketESP("Treasure") end
 end)
 
-createToggle(LocationCard, "ESP วิญญาณ / ซอมบี้ (Ghost & Zombie)", "จับตัววิญญาณและซอมบี้จริง กรอบสีแดง (ไม่จับจุดแดงตามพุ่ม)", false, 2, function(state)
+createToggle(LocationCard, "ESP วิญญาณ (Ghost)", "จับตัววิญญาณจริง กรอบสีแดง (ไม่จับจุดแดงตามพุ่ม)", false, 2, function(state)
     Settings.ESP_Ghost = state
     if state then ScanWorld() else ClearBucketESP("Ghost") end
 end)
