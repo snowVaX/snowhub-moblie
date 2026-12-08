@@ -1,5 +1,5 @@
 --[[
-    SNOW HUB - Mobile Edition (Touch Safe + Auto Shoot Selected ESP Animal & Ghost in FOV within Range + Smooth Chop/Mine + ESP + No Sanity Drain + No Fog + Fullbright)
+    SNOW HUB - Mobile Edition (Touch Safe + Auto Shoot Selected ESP Animal & Ghost in FOV within Range + Default Range 65 + Default FOV 40px + Smooth Chop/Mine + ESP + No Sanity Drain + No Fog + Fullbright)
 ]]
 
 if not getgenv().ProtectedGui then
@@ -128,9 +128,9 @@ local Settings = {
     GatherRange = 18,
     AutoShoot = false,
     AutoShootAnimal = false,
-    ShootRange = 120,
+    ShootRange = 65,
     ShowFOV = false,
-    FOVRadius = 140,
+    FOVRadius = 40,
     ESP_SpawnHouse = false,
     ESP_Ghost = false,
     ESP_Treasure = false,
@@ -2204,7 +2204,7 @@ local GeneralPage = createTab("ทั่วไป", "⚙", 1)
 local ESPPage = createTab("ESP", "👁", 2)
 local PlayerPage = createTab("ผู้เล่น", "🧑", 3)
 
-local CombatCard = createCard(GeneralPage, "ตัดไม้ ขุดหิน และระบบยิงปืนอัตโนมัติ", 1)
+local CombatCard = createCard(GeneralPage, "ตัดไม้ ขุดหิน และระยะยิง", 1)
 
 createToggle(CombatCard, "ตัดไม้ออโต้ (Auto Chop Tree)", "ถือมีดพร้าแล้วอยู่ใกล้ต้นไม้ ระบบจะตัดให้ออโต้แบบลื่นๆ", false, 1, function(state)
     Settings.AutoChopTree = state
@@ -2218,21 +2218,7 @@ createToggle(CombatCard, "ขุดหินออโต้ (Auto Mine Rock)", "
     if state then EnsureGatherCache() end
 end)
 
-createToggle(CombatCard, "ยิงวิญญาณออโต้ (Auto Shoot Ghost)", "ยิงเฉพาะตอนถือปืน เมื่อวิญญาณอยู่ในวง FOV และระยะที่ตั้งไว้", false, 3, function(state)
-    Settings.AutoShoot = state
-    LockedGhostModel = nil
-    LockedGhostUntil = 0
-    if state then ScanWorld() end
-end)
-
-createToggle(CombatCard, "ยิงสัตว์ออโต้ (Auto Shoot Animal)", "ยิงเฉพาะสัตว์ที่เปิด ESP ไว้ อยู่ในวง FOV และระยะที่ตั้งไว้", false, 4, function(state)
-    Settings.AutoShootAnimal = state
-    LockedAnimalModel = nil
-    LockedAnimalUntil = 0
-    if state then ScanWorld() end
-end)
-
-createSlider(CombatCard, "ระยะยิงออโต้ (Auto Shoot Range)", 10, 300, Settings.ShootRange, " m", 5, function(val)
+createSlider(CombatCard, "ระยะยิง (Shoot Range)", 10, 300, Settings.ShootRange, " m", 3, function(val)
     Settings.ShootRange = val
 end)
 
