@@ -1,5 +1,5 @@
 --[[
-    SNOW HUB - Mobile Edition (Fixed Auto Lock + Mobile Auto Reload + Touch Controls Protected + Smooth Chop/Mine + ESP + No Sanity + No Fog + Fullbright)
+    SNOW HUB - Mobile Edition (Clean Touch Safe + Auto Shoot Zombie & Ghost + Auto Shoot Selected ESP Animal + Smooth Cached Machete Auto Chop Tree + Smooth Auto Mine Rock + Mobile Auto Reload + Treasure ESP + Stronger No Sanity Drain + No Fog + Fullbright)
 ]]
 
 if not getgenv().ProtectedGui then
@@ -135,9 +135,9 @@ local Settings = {
     AutoShoot = false,
     AutoShootAnimal = false,
     AutoReload = false,
-    ShootRange = 140,
+    ShootRange = 120,
     ShowFOV = false,
-    FOVRadius = 150,
+    FOVRadius = 140,
     ESP_SpawnHouse = false,
     ESP_Ghost = false,
     ESP_Treasure = false,
@@ -161,16 +161,12 @@ local CachedTrees = {}
 local CachedRocks = {}
 local GatherCacheReady = false
 
--- ==========================================
--- MOBILE TOUCH CONTROLS PROTECTION
--- ==========================================
 local function IsCustomHubGui(obj)
     if not obj then return false end
     if obj.Name == "SnowHubWhiteBorderGui" or obj.Name == "ReopenHubButton" then
         return true
     end
-    local anc = obj:FindFirstAncestor("SnowHubWhiteBorderGui")
-    return anc ~= nil
+    return obj:FindFirstAncestor("SnowHubWhiteBorderGui") ~= nil
 end
 
 local function KeepMobileTouchControlsHealthy()
@@ -184,24 +180,13 @@ local function KeepMobileTouchControlsHealthy()
                 if not touchGui.Enabled then
                     touchGui.Enabled = true
                 end
-                if touchGui.DisplayOrder < 25 then
-                    touchGui.DisplayOrder = 25
-                end
                 for _, desc in ipairs(touchGui:GetDescendants()) do
                     if desc:IsA("GuiObject") and not desc.Visible then
                         local n = desc.Name:lower()
-                        if n:find("jump") or n:find("thumbstick") or n:find("move") or n:find("control") or n:find("button") or n:find("dynamic") then
+                        if n:find("jump") or n:find("thumbstick") or n:find("move") or n:find("control") or n:find("button") then
                             desc.Visible = true
                         end
                     end
-                end
-            end
-        end
-
-        for _, gui in ipairs(playerGui:GetChildren()) do
-            if gui:IsA("ScreenGui") and not IsCustomHubGui(gui) and gui.Name ~= "SnowHighlight" and gui.Name ~= "SnowTag" then
-                if not gui.Enabled then
-                    gui.Enabled = true
                 end
             end
         end
@@ -953,7 +938,7 @@ local function ScanWorld()
 end
 
 -- ==========================================
--- 5. MOBILE AUTO LOCK + MOBILE AUTO RELOAD + AUTO GATHER
+-- 5. CLEAN MOBILE AUTO SHOOT & RELOAD (NO CAMERA OVERRIDE)
 -- ==========================================
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "SnowHubWhiteBorderGui"
@@ -1192,9 +1177,7 @@ local function GetAmmoState(gun)
         local lower = attrName:lower()
         if typeof(attrVal) == "number" then
             for _, rKey in ipairs(reserveKeys) do
-                if lower:find(rKey, 1, true) then
-                    reserveVal = attrVal
-                end
+                if lower:find(rKey, 1, true) then reserveVal = attrVal end
             end
             for _, aKey in ipairs(ammoKeys) do
                 if lower:find(aKey, 1, true) and not lower:find("max", 1, true) and not lower:find("reserve", 1, true) then
@@ -1241,7 +1224,6 @@ local function GetAmmoState(gun)
                 local txt = tostring(guiObj.Text or "")
                 local m, r = ParseMagAndReserveFromText(txt)
                 if m ~= nil and r ~= nil then
-                    -- รองรับตัวเลขกระสุนกลางจอแบบ 19/929
                     local absPos = guiObj.AbsolutePosition
                     local vp = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
                     if math.abs((absPos.X + guiObj.AbsoluteSize.X * 0.5) - vp.X * 0.5) <= vp.X * 0.25 and absPos.Y >= vp.Y * 0.55 then
@@ -1258,48 +1240,6 @@ local function GetAmmoState(gun)
     end
 
     return magVal, reserveVal
-end
-
-local function FireMobileGuiButton(btn)
-    if not btn or not btn:IsA("GuiButton") or not btn.Visible then return false end
-    local ok = false
-    pcall(function()
-        if type(getconnections) == "function" then
-            for _, evName in ipairs({"Activated", "MouseButton1Click", "MouseButton1Down"}) do
-                for _, conn in ipairs(getconnections(btn[evName])) do
-                    if conn.Function then
-                        conn.Function()
-                        ok = true
-                    end
-                end
-            end
-        end
-    end)
-    if not ok then
-        pcall(function()
-            local pos = btn.AbsolutePosition + (btn.AbsoluteSize * 0.5)
-            for _, conn in ipairs(getconnections(btn.InputBegan)) do
-                if conn.Function then
-                    conn.Function({
-                        UserInputType = Enum.UserInputType.Touch,
-                        UserInputState = Enum.UserInputState.Begin,
-                        Position = Vector3.new(pos.X, pos.Y, 0)
-                    })
-                    ok = true
-                end
-            end
-            for _, conn in ipairs(getconnections(btn.InputEnded)) do
-                if conn.Function then
-                    conn.Function({
-                        UserInputType = Enum.UserInputType.Touch,
-                        UserInputState = Enum.UserInputState.End,
-                        Position = Vector3.new(pos.X, pos.Y, 0)
-                    })
-                end
-            end
-        end)
-    end
-    return ok
 end
 
 local function FindGameReloadButton()
@@ -1329,7 +1269,18 @@ local function TriggerMobileReload(gun)
     local fired = false
     local reloadBtn = FindGameReloadButton()
     if reloadBtn then
-        fired = FireMobileGuiButton(reloadBtn) or fired
+        pcall(function()
+            if type(getconnections) == "function" then
+                for _, evName in ipairs({"Activated", "MouseButton1Click"}) do
+                    for _, conn in ipairs(getconnections(reloadBtn[evName])) do
+                        if conn.Function then
+                            conn.Function()
+                            fired = true
+                        end
+                    end
+                end
+            end
+        end)
     end
 
     if gun then
@@ -1439,7 +1390,7 @@ local function FindGhostOrZombieInsideFOVAndRange()
     local now = tick()
 
     if LockedGhostOrZombieModel and now < LockedGhostOrZombieUntil and IsValidGhostOrZombieTarget(LockedGhostOrZombieModel) then
-        local stickyPart = IsPointInsideFOVAndRange(LockedGhostOrZombieModel, cam, originPos, screenCenter, guiInset, maxRadius * 1.25, maxRange)
+        local stickyPart = IsPointInsideFOVAndRange(LockedGhostOrZombieModel, cam, originPos, screenCenter, guiInset, maxRadius * 1.2, maxRange)
         if stickyPart then
             return LockedGhostOrZombieModel, stickyPart
         else
@@ -1479,7 +1430,7 @@ local function FindGhostOrZombieInsideFOVAndRange()
 
     if bestTarget and bestAimPart then
         LockedGhostOrZombieModel = bestTarget
-        LockedGhostOrZombieUntil = now + 0.75
+        LockedGhostOrZombieUntil = now + 0.65
     end
 
     return bestTarget, bestAimPart
@@ -1508,7 +1459,7 @@ local function FindSelectedESPAnimalInsideFOVAndRange()
     if LockedAnimalModel and now < LockedAnimalUntil then
         local lockedKey = MatchAnimalKey(LockedAnimalModel.Name:lower())
         if lockedKey and IsValidSelectedAnimalModel(LockedAnimalModel, lockedKey) then
-            local stickyPart = IsPointInsideFOVAndRange(LockedAnimalModel, cam, originPos, screenCenter, guiInset, maxRadius * 1.25, maxRange)
+            local stickyPart = IsPointInsideFOVAndRange(LockedAnimalModel, cam, originPos, screenCenter, guiInset, maxRadius * 1.2, maxRange)
             if stickyPart then
                 return LockedAnimalModel, stickyPart
             end
@@ -1539,27 +1490,10 @@ local function FindSelectedESPAnimalInsideFOVAndRange()
 
     if bestAnimal and bestAimPart then
         LockedAnimalModel = bestAnimal
-        LockedAnimalUntil = now + 0.75
+        LockedAnimalUntil = now + 0.65
     end
 
     return bestAnimal, bestAimPart
-end
-
--- นําเป้าเข้าใกล้จุดกึ่งกลาง FOV แบบนุ่มนวลโดยไม่แย่งสิทธิ์ปุ่มทัชสกรีน
-local function SoftAlignAimToTarget(aimPart)
-    local cam = Workspace.CurrentCamera
-    if not cam or not aimPart then return end
-
-    pcall(function()
-        local camPos = cam.CFrame.Position
-        local targetCFrame = CFrame.lookAt(camPos, aimPart.Position)
-        local currentLook = cam.CFrame.LookVector
-        local desiredLook = targetCFrame.LookVector
-        local blendedLook = currentLook:Lerp(desiredLook, 0.35)
-        if blendedLook.Magnitude > 0.001 then
-            cam.CFrame = CFrame.lookAt(camPos, camPos + blendedLook.Unit)
-        end
-    end)
 end
 
 local LastShootTick = 0
@@ -1576,8 +1510,7 @@ local function FireAtLockedTargetInFOV(aimPart)
         return
     end
 
-    SoftAlignAimToTarget(aimPart)
-
+    -- คงโหมดมือถือแบบเดิม: ไม่ฝืนเขียนทับ cam.CFrame เพื่อไม่ให้จอและปุ่มทัชสกรีนบัค
     local now = tick()
     if now - LastShootTick < 0.16 then return end
     LastShootTick = now
@@ -2535,21 +2468,21 @@ createToggle(CombatCard, "ขุดหินออโต้ (Auto Mine Rock)", "
     if state then EnsureGatherCache() end
 end)
 
-createToggle(CombatCard, "ยิงปืนออโต้ (Auto Shoot)", "ล็อกและยิงเฉพาะตอนถือปืน เมื่อซอมบี้/วิญญาณอยู่ในวง FOV", false, 3, function(state)
+createToggle(CombatCard, "ยิงปืนออโต้ (Auto Shoot)", "ยิงเฉพาะตอนถือปืน เมื่อซอมบี้/วิญญาณอยู่ในวง FOV", false, 3, function(state)
     Settings.AutoShoot = state
     LockedGhostOrZombieModel = nil
     LockedGhostOrZombieUntil = 0
     if state then ScanWorld() end
 end)
 
-createToggle(CombatCard, "ยิงสัตว์ออโต้ (Auto Shoot Animal)", "ล็อกยิงเฉพาะสัตว์ที่เปิด ESP ไว้และอยู่ในวง FOV เท่านั้น", false, 4, function(state)
+createToggle(CombatCard, "ยิงสัตว์ออโต้ (Auto Shoot Animal)", "ยิงเฉพาะสัตว์ที่เปิด ESP ไว้และอยู่ในวง FOV เท่านั้น", false, 4, function(state)
     Settings.AutoShootAnimal = state
     LockedAnimalModel = nil
     LockedAnimalUntil = 0
     if state then ScanWorld() end
 end)
 
-createToggle(CombatCard, "รีกระสุนออโต้ (Auto Reload)", "กดปุ่ม RELOAD / รีโหลดอัตโนมัติเมื่อกระสุนในแม็กหมด (0)", false, 5, function(state)
+createToggle(CombatCard, "รีกระสุนออโต้ (Auto Reload)", "รีโหลดอัตโนมัติเมื่อกระสุนในแม็กหมด (0)", false, 5, function(state)
     Settings.AutoReload = state
     LastReloadTick = 0
 end)
