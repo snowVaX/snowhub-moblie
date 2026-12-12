@@ -4160,21 +4160,37 @@ xpcall(function()
     local function FireStep()
         local pg = GetPlayerGui()
         if not pg then return end
-        if not FindByText(pg, {"ประกายไฟ", "spark", "Spark"}) then return end
-
+        local mg = pg:FindFirstChild("FireMinigame")
         local now = tick()
         local clicks = 0
-        for _, d in ipairs(pg:GetDescendants()) do
-            if clicks >= 3 then break end
-            if d:IsA("GuiObject") and not IsCustomHubGui(d) and d.BackgroundTransparency < 0.6
-                and d.AbsoluteSize.X >= 30 and d.AbsoluteSize.X <= 150
-                and math.abs(d.AbsoluteSize.X - d.AbsoluteSize.Y) <= 8
-                and IsOrange(d.BackgroundColor3) and IsShown(d) then
-                if now - (LastTapByObj[d] or 0) > 0.25 then
-                    LastTapByObj[d] = now
-                    clicks = clicks + 1
-                    ClickGui(d)
+        local cam = workspace.CurrentCamera
+        local vp = cam and cam.ViewportSize or Vector2.new(2000, 2000)
+        local list = {}
+        if mg and mg:IsA("ScreenGui") and mg.Enabled then
+            for _, d in ipairs(mg:GetDescendants()) do
+                if d:IsA("GuiButton") and d.Name == "Spark" then table.insert(list, d) end
+            end
+        elseif FindByText(pg, {"ประกายไฟ", "spark", "Spark"}) then
+            for _, d in ipairs(pg:GetDescendants()) do
+                if d:IsA("GuiObject") and not IsCustomHubGui(d) and d.BackgroundTransparency < 0.6
+                    and d.AbsoluteSize.X >= 30 and d.AbsoluteSize.X <= 150
+                    and math.abs(d.AbsoluteSize.X - d.AbsoluteSize.Y) <= 8
+                    and IsOrange(d.BackgroundColor3) and IsShown(d) then
+                    table.insert(list, d)
                 end
+            end
+        end
+        for _, d in ipairs(list) do
+            if clicks >= 4 then break end
+            local cx = d.AbsolutePosition.X + d.AbsoluteSize.X * 0.5
+            local cy = d.AbsolutePosition.Y + d.AbsoluteSize.Y * 0.5
+            local onScreen = cx > 0 and cy > 0 and cx < vp.X + 100 and cy < vp.Y + 100
+            if d.Visible and onScreen and now - (LastTapByObj[d] or 0) > 0.15 then
+                LastTapByObj[d] = now
+                clicks = clicks + 1
+                -- ทำทั้งเรียกปุ่มโดยตรง และแตะจริง (กดซ้ำที่ประกายไฟอันเดียวไม่เป็นไร)
+                FireConns(d)
+                if UserInputService.TouchEnabled then TapGui(d) end
             end
         end
     end
