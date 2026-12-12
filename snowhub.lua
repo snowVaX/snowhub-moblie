@@ -226,6 +226,9 @@ local LangData = {
         StaminaDesc = "วิ่งได้ไม่จำกัด ไม่ให้ค่าแรงวิ่งลดลง",
         DumpTitle = "เก็บข้อมูลสติ/สเตมิน่า (Dump)",
         DumpDesc = "กดแล้วคัดลอกข้อมูลไว้ในคลิปบอร์ด ส่งให้ผู้ช่วยดู",
+        AntiStunTitle = "กันสตั้น (Anti-Stun)",
+        AntiStunDesc = "ไม่ให้ตัวละครค้าง/เดินไม่ได้/ล้มเมื่อโดนสตั้น (ถ้าเซิร์ฟเวอร์ล็อกอาจไม่ได้ผล)",
+        ViewCard = "การมองเห็น",
         NoFogTitle = "หมอก (No Fog)",
         NoFogDesc = "เปิดเพื่อปิดหมอกและเอฟเฟกต์ฟุ้งในฉาก / ปิดเพื่อคืนค่าเดิม",
         FullbrightTitle = "Fullbright (กลางคืนสว่าง)",
@@ -305,6 +308,9 @@ local LangData = {
         StaminaDesc = "Sprint without losing stamina",
         DumpTitle = "Dump sanity/stamina info",
         DumpDesc = "Copies debug info to clipboard to send for help",
+        AntiStunTitle = "Anti-Stun",
+        AntiStunDesc = "Prevent being frozen/unable to move when stunned",
+        ViewCard = "Visibility",
         NoFogTitle = "No Fog",
         NoFogDesc = "Remove fog and haze / restore original lighting",
         FullbrightTitle = "Fullbright",
@@ -467,6 +473,7 @@ local Settings = {
     FarmIron = false,
     AutoCook = false,
     AutoFire = false,
+    AntiStun = false,
     FarmIronRange = 150,
     GatherRange = 18,
     AutoShoot = false,
@@ -1339,10 +1346,12 @@ end)
 
 local function ApplyNightFullbright()
     pcall(function()
+        Lighting.Brightness = 3
+        Lighting.ClockTime = 14
         Lighting.GlobalShadows = false
-        Lighting.ExposureCompensation = math.max(OriginalLighting.ExposureCompensation, 0.36)
-        Lighting.Ambient = Color3.fromRGB(212, 212, 218)
-        Lighting.OutdoorAmbient = Color3.fromRGB(225, 225, 232)
+        Lighting.ExposureCompensation = 0.8
+        Lighting.Ambient = Color3.fromRGB(235, 235, 240)
+        Lighting.OutdoorAmbient = Color3.fromRGB(240, 240, 245)
 
         if not SnowBrightCC or not SnowBrightCC.Parent then
             SnowBrightCC = Lighting:FindFirstChild("SnowSteadyFullbright")
@@ -1352,12 +1361,21 @@ local function ApplyNightFullbright()
                 SnowBrightCC.Parent = Lighting
             end
         end
-
-        SnowBrightCC.Brightness = 0.20
-        SnowBrightCC.Contrast = 0.18
-        SnowBrightCC.Saturation = 0.06
+        SnowBrightCC.Brightness = 0.12
+        SnowBrightCC.Contrast = 0.1
+        SnowBrightCC.Saturation = 0.05
         SnowBrightCC.TintColor = Color3.fromRGB(255, 255, 255)
         SnowBrightCC.Enabled = true
+
+        for _, v in ipairs(Lighting:GetChildren()) do
+            if v:IsA("Atmosphere") then
+                v.Density = 0; v.Haze = 0
+            elseif v:IsA("BlurEffect") or v:IsA("DepthOfFieldEffect") then
+                v.Enabled = false
+            elseif v:IsA("ColorCorrectionEffect") and v ~= SnowBrightCC and v.Brightness < 0 then
+                v.Brightness = 0
+            end
+        end
     end)
 end
 
@@ -1375,6 +1393,50 @@ local function RestoreFullbright()
     end)
 end
 
+do
+    local lastWS, lastJP, lastJH = 16, 50, 7.2
+    local stunNames = {"stun","stunned","freeze","frozen","paralyze","paralyzed","ragdoll","knockdown","knockeddown","immobilized","rooted","slow"}
+    RunService.Heartbeat:Connect(function()
+        if not Settings.AntiStun then return end
+        pcall(function()
+            local char = LocalPlayer.Character
+            local hum = char and char:FindFirstChildOfClass("Humanoid")
+            if not hum then return end
+            if hum.WalkSpeed > 0 then lastWS = math.max(hum.WalkSpeed, 1) else hum.WalkSpeed = lastWS end
+            if hum.UseJumpPower then
+                if hum.JumpPower > 0 then lastJP = hum.JumpPower else hum.JumpPower = lastJP end
+            else
+                if hum.JumpHeight > 0 then lastJH = hum.JumpHeight else hum.JumpHeight = lastJH end
+            end
+            if hum.PlatformStand then hum.PlatformStand = false end
+            if hum.Sit and false then hum.Sit = false end
+            local st = hum:GetState()
+            if st == Enum.HumanoidStateType.Ragdoll or st == Enum.HumanoidStateType.FallingDown or st == Enum.HumanoidStateType.Physics then
+                hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+            end
+            local hrp = char:FindFirstChild("HumanoidRootPart")
+            if hrp and hrp.Anchored then hrp.Anchored = false end
+            local function clear(inst)
+                for k, v in pairs(inst:GetAttributes()) do
+                    if type(v) == "boolean" and v then
+                        local n = tostring(k):lower()
+                        for _, w in ipairs(stunNames) do
+                            if n:find(w, 1, true) and w ~= "slow" then inst:SetAttribute(k, false) break end
+                        end
+                    end
+                end
+            end
+            clear(char); clear(hum); clear(LocalPlayer)
+            for _, c in ipairs(char:GetChildren()) do
+                if c:IsA("BoolValue") and c.Value then
+                    local n = c.Name:lower()
+                    if n:find("stun", 1, true) or n:find("freeze", 1, true) or n:find("frozen", 1, true) or n:find("paraly", 1, true) then c.Value = false end
+                end
+            end
+        end)
+    end)
+end
+
 RunService.Heartbeat:Connect(function()
     if Settings.NoSanityDrain then
         ApplyNoSanityDrain()
@@ -1388,6 +1450,7 @@ task.spawn(function()
     while task.wait(0.25) do
         KeepMobileTouchControlsHealthy()
         if Settings.NoFog then ApplyNoFog() end
+        if Settings.Fullbright then ApplyNightFullbright() end
         if Settings.NoSanityDrain then ApplyNoSanityDrain() end if Settings.NoStaminaDrain then ApplyNoStaminaDrain() end
     end
 end)
@@ -2741,6 +2804,7 @@ CloseBtn.MouseButton1Click:Connect(function()
     Settings.FarmIron = false
     Settings.AutoCook = false
     Settings.AutoFire = false
+    Settings.AntiStun = false
     Settings.NoSanityDrain = false
     Settings.NoStaminaDrain = false
     Settings.NoFog = false
@@ -3904,22 +3968,56 @@ xpcall(function()
     end
 
     -- กดปุ่ม: เรียก connection ของปุ่มก่อน ถ้าไม่ได้ค่อยแตะที่ตำแหน่งปุ่ม (ทำแค่อย่างใดอย่างหนึ่ง กันกดซ้ำ)
-    local function ClickGui(obj)
+    local function FireConns(obj)
         local fired = false
-        if obj:IsA("GuiButton") and getconnections then
-            for _, sigName in ipairs({"Activated", "MouseButton1Click", "MouseButton1Down", "MouseButton1Up"}) do
-                pcall(function()
-                    for _, conn in ipairs(getconnections(obj[sigName])) do
-                        pcall(function() conn:Fire() end)
+        local isTouch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+        local fake = {
+            UserInputType = isTouch and Enum.UserInputType.Touch or Enum.UserInputType.MouseButton1,
+            UserInputState = Enum.UserInputState.Begin,
+            Position = Vector3.new(obj.AbsolutePosition.X + obj.AbsoluteSize.X * 0.5, obj.AbsolutePosition.Y + obj.AbsoluteSize.Y * 0.5, 0),
+        }
+        local sigs = {}
+        if obj:IsA("GuiButton") then
+            sigs = {"Activated", "MouseButton1Down", "MouseButton1Click", "MouseButton1Up", "TouchTap"}
+        else
+            sigs = {"InputBegan", "InputEnded", "TouchTap"}
+        end
+        for _, sigName in ipairs(sigs) do
+            pcall(function()
+                local sig = obj[sigName]
+                if getconnections then
+                    for _, conn in ipairs(getconnections(sig)) do
+                        pcall(function()
+                            if sigName == "InputBegan" or sigName == "InputEnded" then
+                                fake.UserInputState = (sigName == "InputBegan") and Enum.UserInputState.Begin or Enum.UserInputState.End
+                                conn:Fire(fake)
+                            elseif sigName == "Activated" then
+                                conn:Fire(fake, 1)
+                            else
+                                conn:Fire()
+                            end
+                        end)
                         fired = true
                     end
-                end)
-            end
-        end
-        if not fired then
-            fired = TapGui(obj)
+                end
+                if not fired and firesignal then
+                    pcall(function() firesignal(sig) end)
+                end
+            end)
         end
         return fired
+    end
+
+    -- มือถือ: แตะจริงผ่านทัชเสมือนก่อน (เกมมือถือมักรับแค่ input จริง) ถ้าแตะไม่ได้ค่อยเรียก connection
+    -- คอม: เรียก connection ก่อน แล้วค่อยคลิกเมาส์
+    local function ClickGui(obj)
+        local isTouch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+        if isTouch then
+            if TapGui(obj) then return true end
+            return FireConns(obj)
+        end
+        if FireConns(obj) then return true end
+        return TapGui(obj)
     end
 
     local function ClickableOf(obj)
@@ -4460,15 +4558,21 @@ do
     end)
 end
 
-createToggle(VisualCard, "NoFogTitle", "NoFogDesc", false, 3, function(state)
-    Settings.NoFog = state
-    if state then ApplyNoFog() else RestoreFog() end
+createToggle(VisualCard, "AntiStunTitle", "AntiStunDesc", false, 3, function(state)
+    Settings.AntiStun = state
 end)
 
-createToggle(VisualCard, "FullbrightTitle", "FullbrightDesc", false, 4, function(state)
-    Settings.Fullbright = state
-    if state then ApplyNightFullbright() else RestoreFullbright() end
-end)
+do
+    local ViewCard = createCard(SettingsPage, "ViewCard", 2)
+    createToggle(ViewCard, "NoFogTitle", "NoFogDesc", false, 1, function(state)
+        Settings.NoFog = state
+        if state then ApplyNoFog() else RestoreFog() end
+    end)
+    createToggle(ViewCard, "FullbrightTitle", "FullbrightDesc", false, 2, function(state)
+        Settings.Fullbright = state
+        if state then ApplyNightFullbright() else RestoreFullbright() end
+    end)
+end
 
 local LangSettingsCard = createCard(SettingsPage, "LangCard", 1)
 createLanguageCollapsible(LangSettingsCard, 1)
