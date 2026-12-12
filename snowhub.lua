@@ -3946,8 +3946,8 @@ xpcall(function()
 
     local function TapGui(obj)
         if not VIM then return false end
-        local sg = obj:FindFirstAncestorOfClass("ScreenGui")
-        local inset = (sg and sg.IgnoreGuiInset) and 0 or GuiService:GetGuiInset().Y
+        -- AbsolutePosition อิงจากใต้แถบบนเสมอ (RoastUI/FireMinigame มีค่า y ติดลบ) จึงต้องบวก inset เสมอ
+        local inset = GuiService:GetGuiInset().Y
         local x = obj.AbsolutePosition.X + obj.AbsoluteSize.X * 0.5
         local y = obj.AbsolutePosition.Y + obj.AbsoluteSize.Y * 0.5 + inset
         local ok = pcall(function()
